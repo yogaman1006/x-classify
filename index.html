@@ -309,6 +309,8 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .ov .ov-btn{min-height:44px;padding:6px 14px;border-radius:999px;font-size:16px;font-weight:800;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;flex:none}
 .ov .ov-btn.armed{background:var(--danger);border-color:var(--danger)}
 #view-home .embed-wrap,.native-video{touch-action:manipulation}
+#view-home .embed-wrap.rot .native-video{inset:auto;top:50%;left:50%;width:var(--rot-w,100vh);height:var(--rot-h,100vw);transform:translate(-50%,-50%) rotate(90deg)}
+#view-home .embed-wrap.rot .skip-flash{transform:translate(-50%,-50%) rotate(90deg)}
 .skip-flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:10px 20px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:20px;font-weight:800;opacity:0;pointer-events:none}
 .skip-flash.show{animation:skipflash .7s ease-out}
 @keyframes skipflash{0%{opacity:1}60%{opacity:1}100%{opacity:0}}
@@ -935,7 +937,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.4 網頁版";
+  var APP_VERSION = "V3.5 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -2108,8 +2110,28 @@ function skipForward(wrap, video, secs, total){
   f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
   return true;
 }
+/* ---------- 橫的影片：手機直拿時把影片轉 90 度鋪滿，手機往左轉躺平就是滿版；手機本來就橫著（沒鎖方向）就不轉 ---------- */
+function setLandscape(wrap, video){
+  wrap.dataset.land = (video.videoWidth > video.videoHeight) ? "1" : "";
+  updateRotate(wrap);
+}
+function updateRotate(wrap){
+  var on = wrap.dataset.land==="1" && window.innerHeight > window.innerWidth && !!wrap.querySelector("video.native-video");
+  wrap.classList.toggle("rot", on);
+  if(on){
+    wrap.style.setProperty("--rot-w", wrap.clientHeight+"px");
+    wrap.style.setProperty("--rot-h", wrap.clientWidth+"px");
+  }
+}
+function updateAllRotate(){
+  Array.prototype.forEach.call(document.querySelectorAll('#feed [data-land="1"]'), updateRotate);
+}
+window.addEventListener("resize", updateAllRotate);
+window.addEventListener("orientationchange", function(){ setTimeout(updateAllRotate, 300); });
 function showNativeVideo(wrap, post){
   wrap.innerHTML = "";
+  wrap.classList.remove("rot");
+  wrap.dataset.land = "";
   var video = takeVideoEl();
   video.muted = false;
   video.defaultMuted = false;
@@ -2156,6 +2178,7 @@ function showNativeVideo(wrap, post){
     }
   });
   onV(video, "loadedmetadata", function(){
+    setLandscape(wrap, video);
     var d = video.duration;
     dg(post.id, "video", "影片檔已載入（"+(isFinite(d)?Math.round(d)+" 秒":"長度不明")+"）");
     if(isFinite(d) && d>0.2 && Math.abs((post.duration||0)-d) > 0.5){ post.duration = Math.round(d*10)/10; save(); }
