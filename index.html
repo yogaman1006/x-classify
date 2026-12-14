@@ -300,6 +300,12 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .ov .newtag-row input{background:rgba(0,0,0,.6);border-color:rgba(255,255,255,.35)}
 .to-classify{position:absolute;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;width:46px;height:46px;border-radius:50%;
   background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:22px;line-height:1}
+#view-home .ov,#view-home .to-classify{transition:opacity .35s}
+#view-home.idle .ov,#view-home.idle .to-classify{opacity:0;pointer-events:none}
+#view-home .embed-wrap,.native-video{touch-action:manipulation}
+.skip-flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:10px 20px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:20px;font-weight:800;opacity:0;pointer-events:none}
+.skip-flash.show{animation:skipflash .7s ease-out}
+@keyframes skipflash{0%{opacity:1}60%{opacity:1}100%{opacity:0}}
 .embed-fallback .diag-open{margin-top:14px;min-height:44px;padding:6px 18px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-size:17px}
 .diag-pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:17px;line-height:1.5;margin:0 0 12px}
 .score-line{font-size:17px;color:var(--muted);margin-top:4px}
@@ -508,6 +514,7 @@ function cleanPost(p){
     addedAt: (typeof p.addedAt==="number" && isFinite(p.addedAt)) ? p.addedAt : 0
   };
   ["videoUrl","posterUrl","photoUrl"].forEach(function(k){ if(isHttpsUrl(p[k])) out[k] = p[k]; });
+  if(out.videoUrl && p.mediaQ===MEDIA_Q) out.mediaQ = MEDIA_Q;
   var d = cleanDuration(p.duration);
   if(d) out.duration = d;
   var st = cleanStats(p.stats);
@@ -663,7 +670,8 @@ function homeOrder(state, firstIds, rng){
   return first.concat(shuffle(rest, rng));
 }
 
-/* fxtwitter 回應 → mp4／封面／圖片。手機上挑 2.6Mbps 以下最高的 mp4，起播快。 */
+/* fxtwitter 回應 → mp4／封面／圖片。挑畫質最高（位元率最大）的 h264 mp4。 */
+var MEDIA_Q = 2;   // 選檔規則的版本：舊規則存下的網址會重抓一次換成最高畫質
 function pickMp4(video){
   var formats = (video && video.formats || []).filter(function(f){
     return f && isHttpsUrl(f.url) && (f.container==="mp4" || /\.mp4(\?|$)/.test(f.url));
@@ -672,9 +680,7 @@ function pickMp4(video){
     var h264 = formats.filter(function(f){ return f.codec!=="hevc" && !/hevc/.test(f.url); });
     if(h264.length) formats = h264;
     formats.sort(function(a,b){ return (a.bitrate||0)-(b.bitrate||0); });
-    var chosen = formats[0];
-    formats.forEach(function(f){ if((f.bitrate||0) <= 2600000) chosen = f; });
-    return chosen.url;
+    return formats[formats.length-1].url;
   }
   return (video && isHttpsUrl(video.url) && /\.mp4(\?|$)/.test(video.url)) ? video.url : "";
 }
@@ -910,7 +916,7 @@ return {
   X_RE:X_RE, isHttpsUrl:isHttpsUrl, postUrl:postUrl, normTag:normTag, hasTag:hasTag,
   extractPosts:extractPosts, newSinceCounts:newSinceCounts, findPost:findPost, ensureTag:ensureTag,
   normalizeState:normalizeState, intakeText:intakeText, mergeBackup:mergeBackup,
-  shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia
+  shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia, MEDIA_Q:MEDIA_Q
 };
 })();
 if(typeof module!=="undefined" && module.exports) module.exports = XCore;
@@ -1194,6 +1200,7 @@ function applyView(){
   document.getElementById("tab-home").classList.toggle("on", view==="home");
   document.getElementById("tab-classify").classList.toggle("on", view==="classify");
   document.querySelector("nav.bottom").hidden = view==="home";
+  if(view==="home" && typeof wakeUi==="function") wakeUi();
 }
 function handleIntake(text, options){
   options = options || {};
@@ -1590,6 +1597,26 @@ document.getElementById("feed").addEventListener("scroll", function(){
   if(feed.scrollTop + feed.clientHeight*3 >= feed.scrollHeight) appendMore();
 }, {passive:true});
 
+/* 看影片時 3 秒沒碰畫面，標籤列、開啟 X、☰ 淡出，只剩影片；一碰畫面就回來 */
+var IDLE_MS = 3000;
+var idleTimer = null;
+function wakeUi(){
+  var home = document.getElementById("view-home");
+  home.classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(function(){
+    var typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    var adding = home.querySelector(".newtag-row:not([hidden])");
+    if(typing || adding || view!=="home"){ wakeUi(); return; }
+    home.classList.add("idle");
+  }, IDLE_MS);
+}
+["touchstart","pointerdown","keydown"].forEach(function(n){
+  document.getElementById("view-home").addEventListener(n, wakeUi, {passive:true, capture:true});
+});
+document.getElementById("feed").addEventListener("scroll", wakeUi, {passive:true});
+wakeUi();
+
 /* ---------- 觀看紀錄：每支停留多久、看完沒、有沒有開聲音／加標籤／點開原貼文 ---------- */
 var current = null;
 var MAX_DWELL = 600;
@@ -1817,7 +1844,6 @@ document.getElementById("btn-diag-retry").addEventListener("click", function(){
 });
 
 /* ---------- 影片：fxtwitter 取 mp4 → 原生播放器；取不到 → X 官方嵌入；再不行 → 原貼文連結 ---------- */
-var soundOn = false;
 var inlineBlocked = false;
 var mediaPromises = {};
 var mediaFailAt = {};
@@ -1846,7 +1872,7 @@ function fetchFxViaScript(id){
 function applyMedia(post, data){
   var m = C.parseFxMedia(data);
   if(!m) throw new Error("no media");
-  if(m.videoUrl) post.videoUrl = m.videoUrl;
+  if(m.videoUrl){ post.videoUrl = m.videoUrl; post.mediaQ = C.MEDIA_Q; }
   if(m.posterUrl) post.posterUrl = m.posterUrl;
   if(m.photoUrl) post.photoUrl = m.photoUrl;
   if(m.duration && !post.duration) post.duration = m.duration;
@@ -1863,8 +1889,9 @@ function applyMediaDiag(post, data, key){
     throw e;
   }
 }
+function hasMedia(post){ return !!((post.videoUrl && post.mediaQ===C.MEDIA_Q) || post.photoUrl); }
 function fetchMedia(post){
-  if(post.videoUrl || post.photoUrl) return Promise.resolve(post);
+  if(hasMedia(post)) return Promise.resolve(post);
   if(mediaPromises[post.id]) return mediaPromises[post.id];
   var id = post.id;
   dg(id, "fxDirect", "抓取中…");
@@ -1876,7 +1903,10 @@ function fetchMedia(post){
       return fetchFxViaScript(id).then(function(d){ dg(id, "fxScript", "成功"); return applyMediaDiag(post, d, "fxScript"); },
         function(e){ dg(id, "fxScript", "失敗："+errText(e)); throw e; });
     })
-    .catch(function(err){ mediaFailAt[post.id] = Date.now(); throw err; })
+    .catch(function(err){
+      if(post.videoUrl) return post;   // 換最高畫質沒成功：先用原本存的影片檔
+      mediaFailAt[post.id] = Date.now(); throw err;
+    })
     .then(function(v){ delete mediaPromises[post.id]; return v; },
           function(e){ delete mediaPromises[post.id]; throw e; });
   mediaPromises[post.id] = p;
@@ -1887,7 +1917,7 @@ function prefetchMedia(ids){
   (ids||[]).forEach(function(id){
     chain = chain.then(function(){
       var post = findPost(id);
-      if(!post || post.videoUrl || post.photoUrl) return null;
+      if(!post || hasMedia(post)) return null;
       return fetchMedia(post).catch(function(){ return null; });
     });
   });
@@ -1914,19 +1944,87 @@ function tryPlay(wrap, video, fromTap){
     });
   }
 }
+/* 聲音永遠開著。iPhone 規定第一次有聲播放要在使用者碰畫面的那一下發生，
+   所以第一次碰畫面時就把一組播放器「解鎖」，之後每支影片都用這組播放器，滑下一支也有聲音。 */
+var audioUnlocked = false;
+var videoPool = [];
+var POOL_SIZE = 6;
+function newVideoEl(){
+  var v = document.createElement("video");
+  v.className = "native-video";
+  v.setAttribute("playsinline", "");
+  v.setAttribute("webkit-playsinline", "");
+  v.playsInline = true;
+  v.loop = true;
+  v.controls = false;
+  v.preload = "auto";
+  v._h = {}; v._bound = {};
+  return v;
+}
+function takeVideoEl(){
+  for(var i=0;i<videoPool.length;i++){
+    var v = videoPool[i];
+    if(!v.isConnected){
+      try{ v.pause(); }catch(e){}
+      v._h = {}; v._userSeekAt = 0;
+      v.removeAttribute("poster"); v.removeAttribute("src"); delete v.dataset.autoAt;
+      return v;
+    }
+  }
+  return newVideoEl();
+}
+/* 同一個播放器會換給不同影片用：事件處理掛在 v._h，換影片時整組換掉，不會越疊越多 */
+function onV(v, type, fn){
+  if(!v._h[type]) v._h[type] = [];
+  if(!v._bound[type]){
+    v._bound[type] = true;
+    v.addEventListener(type, function(e){ (v._h[type]||[]).slice().forEach(function(f){ f.call(v, e); }); });
+  }
+  v._h[type].push(fn);
+}
+function blessVideo(v){
+  var wasMuted = v.muted;
+  v.muted = true;
+  try{ var pr = v.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){}
+  try{ v.pause(); }catch(e){}
+  v.muted = wasMuted;
+}
+function soundUp(){
+  var playing = current && current.wrap && current.wrap.querySelector("video.native-video");
+  if(!audioUnlocked){
+    audioUnlocked = true;
+    Array.prototype.forEach.call(document.querySelectorAll("video.native-video"), function(v){ if(videoPool.indexOf(v)===-1) videoPool.push(v); });
+    while(videoPool.length < POOL_SIZE) videoPool.push(newVideoEl());
+    videoPool.forEach(function(v){ if(v!==playing) blessVideo(v); });
+  }
+  if(playing && playing.muted){
+    playing.muted = false; playing.defaultMuted = false;
+    tryPlay(current.wrap, playing, true);
+  }
+}
+["touchend","click"].forEach(function(n){ document.addEventListener(n, soundUp, true); });
+
+/* 點兩下快轉 5 秒；快轉到結尾就停在結尾前，不會跳到下一支 */
+var SKIP_S = 5;
+function seekMax(video){ var d = video.duration; return (isFinite(d) && d>0) ? Math.max(0, d-0.3) : 0; }
+function skipForward(wrap, video){
+  var max = seekMax(video);
+  if(!max) return;
+  var from = video.currentTime || 0;
+  var t = Math.min(max, from + SKIP_S);
+  if(t <= from) return;
+  video._userSeekAt = Date.now();
+  try{ video.currentTime = t; }catch(e){}
+  var f = wrap.querySelector(".skip-flash");
+  if(!f){ f = document.createElement("div"); f.className = "skip-flash"; f.setAttribute("aria-hidden","true"); wrap.appendChild(f); }
+  f.textContent = "⏩ "+SKIP_S+" 秒";
+  f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
+}
 function showNativeVideo(wrap, post){
   wrap.innerHTML = "";
-  var video = document.createElement("video");
-  video.className = "native-video";
-  video.setAttribute("playsinline", "");
-  video.setAttribute("webkit-playsinline", "");
-  video.setAttribute("muted", "");
-  video.playsInline = true;
-  video.muted = !soundOn;
-  video.defaultMuted = !soundOn;
-  video.loop = true;
-  video.controls = false;
-  video.preload = "auto";
+  var video = takeVideoEl();
+  video.muted = false;
+  video.defaultMuted = false;
   if(post.posterUrl) video.poster = post.posterUrl;
   video.src = post.videoUrl;
   video.setAttribute("aria-label", "X 影片"+(post.author ? " @"+post.author : ""));
@@ -1942,14 +2040,15 @@ function showNativeVideo(wrap, post){
   trackLoaded(wrap);
   dg(post.id, "video", "建立播放器，等影片檔回應…");
   playBtn.addEventListener("click", function(){ playBtn.hidden = true; tryPlay(wrap, video, true); });
-  // 點影片一下：開／關聲音
-  video.addEventListener("click", function(){
-    video.muted = !video.muted;
-    soundOn = !video.muted;
-    if(!video.muted) markStrong(wrap.closest(".post"), "sound");
+  // 點一下：沒有作用（停住時才會開始播）；點兩下：快轉
+  var lastTapAt = 0;
+  onV(video, "click", function(){
+    var now = Date.now();
+    if(now - lastTapAt < 350){ lastTapAt = 0; skipForward(wrap, video); }
+    else lastTapAt = now;
     if(video.paused) tryPlay(wrap, video, true);
   });
-  video.addEventListener("playing", function(){ dg(post.id, "video", "播放中"); });
+  onV(video, "playing", function(){ dg(post.id, "video", "播放中"); });
   // 15 秒還一點都沒載入：記下原因，改用 X 播放器
   setTimeout(function(){
     if(!document.body.contains(video) || video.error || video.readyState > 0) return;
@@ -1958,23 +2057,24 @@ function showNativeVideo(wrap, post){
     showIframeFallback(wrap, post);
   }, 15000);
   // 這個瀏覽器若不准畫面內播放，一播就會跳全螢幕；之後就不再自動播，改成點 ▶ 才播，免得每滑一支就彈出全螢幕。
-  video.addEventListener("webkitbeginfullscreen", function(){
+  onV(video, "webkitbeginfullscreen", function(){
     var autoAt = Number(video.dataset.autoAt||0);
     if(!inlineBlocked && autoAt && Date.now()-autoAt < 2000){
       inlineBlocked = true;
       toast("這裡只能全螢幕播放：之後點 ▶ 才播", 5000);
     }
   });
-  video.addEventListener("loadedmetadata", function(){
+  onV(video, "loadedmetadata", function(){
     var d = video.duration;
     dg(post.id, "video", "影片檔已載入（"+(isFinite(d)?Math.round(d)+" 秒":"長度不明")+"）");
     if(isFinite(d) && d>0.2 && Math.abs((post.duration||0)-d) > 0.5){ post.duration = Math.round(d*10)/10; save(); }
   });
   // 量實際播了幾秒；循環播放跳回開頭＝看完一輪
-  video.addEventListener("timeupdate", function(){
+  onV(video, "timeupdate", function(){
     var c = current;
     var t = video.currentTime;
     if(!c || c.wrap!==wrap){ return; }
+    if(Date.now() - (video._userSeekAt||0) < 500){ c.lastT = t; return; }   // 自己快轉，不算看完一輪
     if(c.lastT!=null){
       var d = t - c.lastT;
       var dur = isFinite(video.duration) ? video.duration : 0;
@@ -1983,7 +2083,7 @@ function showNativeVideo(wrap, post){
     }
     c.lastT = t;
   });
-  video.addEventListener("error", function(){
+  onV(video, "error", function(){
     if(!video.getAttribute("src")) return;   // 為了省記憶體拿掉網址時也會觸發，不算失敗
     var e = video.error;
     var why = e ? ("代碼 "+e.code+" "+(MEDIA_ERR[e.code]||"")+(e.message?"："+String(e.message).slice(0,120):"")) : "不明";
@@ -2056,8 +2156,7 @@ function injectEmbed(wrap){
   var video = wrap.querySelector("video.native-video");
   if(video){ tryPlay(wrap, video, false); return; }
   if(wrap.querySelector("iframe.embed-frame, img.post-photo")) return;
-  if(post.videoUrl){ showNativeVideo(wrap, post); return; }
-  if(post.photoUrl){ showPhoto(wrap, post); return; }
+  if(hasMedia(post)){ if(post.videoUrl) showNativeVideo(wrap, post); else showPhoto(wrap, post); return; }
   if(wrap.dataset.loading) return;
   if(mediaFailAt[post.id] && Date.now()-mediaFailAt[post.id] < 30000){ showIframeFallback(wrap, post); return; }
   wrap.dataset.loading = "1";
