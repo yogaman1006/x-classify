@@ -278,6 +278,7 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .list-main .list-text{flex:1;min-width:0;display:block}
 .list-main .who{font-size:19px;font-weight:800}
 .list-main .meta{color:var(--muted);font-size:15px;margin-top:2px;word-break:break-all}
+.list-main .bad-line{margin-top:6px;font-size:15px;color:var(--warn)}
 .list-main .ltags{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
 @media (min-width:720px){#view-classify{max-width:640px;margin:0 auto;width:100%}}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}#feed{scroll-behavior:auto}}
@@ -531,7 +532,32 @@ function cleanPost(p){
     out.archivedAt = p.archivedAt;
     out.archivedBy = p.archivedBy==="manual" ? "manual" : "auto";
   }
+  var b = p.bad;
+  if(b && BAD_KINDS.indexOf(b.kind)>=0 && typeof b.at==="number" && isFinite(b.at)){
+    out.bad = {kind:b.kind, why:String(b.why||"").slice(0,120), at:b.at, n:Math.max(1, Math.min(99, Number(b.n)||1))};
+  }
   return out;
+}
+
+/* ---------- 播不了的影片：記下原因，主頁自動跳過，分類頁標出來讓你刪 ---------- */
+var BAD_KINDS = ["gone","private","nomedia","fail","temp"];
+var BAD_RETRY = 10*60*1000;     // 暫時抓不到：10 分鐘後再試
+var BAD_GIVEUP = 3;             // 連續 3 次暫時抓不到：當成播不了
+function failReason(err, prev){
+  err = err || {};
+  var st = Number(err.status)||0, msg = String(err.fxMessage||"").toUpperCase();
+  if(err.noMedia) return {kind:"nomedia", why:"這則貼文裡沒有影片或圖片"};
+  if(st===404 || msg==="NOT_FOUND") return {kind:"gone", why:"X 找不到這則：可能已刪除，或要登入才看得到"};
+  if(st===401 || st===403 || msg==="PRIVATE_TWEET") return {kind:"private", why:"私人帳號的貼文，要登入才看得到"};
+  var n = (prev && (prev.kind==="temp" || prev.kind==="fail") ? prev.n||1 : 0) + 1;
+  var detail = st ? "代碼 "+st : String(err.message||"連不上").slice(0,40);
+  if(n >= BAD_GIVEUP) return {kind:"fail", why:"連續 "+n+" 次抓不到（"+detail+"）", n:n};
+  return {kind:"temp", why:"暫時抓不到（"+detail+"），10 分鐘後再試", n:n};
+}
+function isPlayable(post, now){
+  var b = post && post.bad;
+  if(!b) return true;
+  return b.kind==="temp" && (now||Date.now()) - b.at >= BAD_RETRY;
 }
 
 function num(x, lo, hi, dflt){
@@ -694,7 +720,8 @@ function pickMp4(video){
 }
 
 function parseFxMedia(data){
-  var tweet = data && data.tweet;
+  var tweet = data && data.tweet, orig = tweet;
+  if(tweet && !tweet.media && tweet.quote && tweet.quote.media) tweet = tweet.quote;   // 引用別人影片的貼文：用被引用那則的影片
   if(!tweet || !tweet.media) return null;
   var media = tweet.media;
   var videos = Array.isArray(media.videos) ? media.videos.slice() : [];
@@ -702,7 +729,7 @@ function parseFxMedia(data){
     videos = media.all.filter(function(m){ return m && (m.type==="video" || m.type==="gif"); });
   }
   var out = {videoUrl:"", posterUrl:"", photoUrl:"", author:"", duration:0};
-  if(tweet.author && /^[A-Za-z0-9_]{1,15}$/.test(tweet.author.screen_name||"")) out.author = tweet.author.screen_name;
+  if(orig.author && /^[A-Za-z0-9_]{1,15}$/.test(orig.author.screen_name||"")) out.author = orig.author.screen_name;
   for(var i=0;i<videos.length && !out.videoUrl;i++){
     out.videoUrl = pickMp4(videos[i]);
     if(out.videoUrl && isHttpsUrl(videos[i].thumbnail_url)) out.posterUrl = videos[i].thumbnail_url;
@@ -822,7 +849,8 @@ function displayScore(total){ return Math.round(100/(1+Math.exp(-total))); }
 function feedBatch(state, recent, count, rng, scores){
   rng = rng || Math.random;
   scores = scores || scoreAll(state);
-  var ids = state.posts.filter(function(p){ return !p.archivedAt; }).map(function(p){ return p.id; });
+  var now = Date.now();
+  var ids = state.posts.filter(function(p){ return !p.archivedAt && isPlayable(p, now); }).map(function(p){ return p.id; });
   if(!ids.length) return [];
   var recentList = (recent||[]).slice();
   // 最近播過的幾支先不重複；只有 2、3 支時至少不連播同一支（不然常常一直播同一支）
@@ -925,7 +953,8 @@ return {
   X_RE:X_RE, isHttpsUrl:isHttpsUrl, postUrl:postUrl, normTag:normTag, hasTag:hasTag,
   extractPosts:extractPosts, newSinceCounts:newSinceCounts, findPost:findPost, ensureTag:ensureTag,
   normalizeState:normalizeState, intakeText:intakeText, mergeBackup:mergeBackup,
-  shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia, MEDIA_Q:MEDIA_Q
+  shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia, MEDIA_Q:MEDIA_Q,
+  failReason:failReason, isPlayable:isPlayable, BAD_RETRY:BAD_RETRY
 };
 })();
 if(typeof module!=="undefined" && module.exports) module.exports = XCore;
@@ -937,7 +966,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.5 網頁版";
+  var APP_VERSION = "V3.6 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1169,6 +1198,7 @@ function save(){
   saveTimer = setTimeout(flushSave, 300);
 }
 function flushSave(){
+  if(stale){ clearTimeout(saveTimer); saveTimer = null; return; }
   clearTimeout(saveTimer); saveTimer = null;
   saveSeq++;
   send({type:"save", seq:saveSeq, state:{posts:state.posts, tags:state.tags, watching:state.watching}});
@@ -1195,7 +1225,12 @@ function goHome(firstIds){
   render();
   document.getElementById("feed").scrollTop = 0;
 }
-function playPost(id){ if(findPost(id)) goHome([id]); }
+function playPost(id){
+  var p = findPost(id);
+  if(!p) return;
+  if(p.bad){ delete p.bad; delete mediaFailAt[id]; save(); }   // 從清單點：再試一次
+  goHome([id]);
+}
 function switchView(next){
   view = next;
   if(next!=="home") unloadAllEmbeds();
@@ -1576,7 +1611,12 @@ function renderHome(){
     if(es) es.addEventListener("click", function(){ document.getElementById("btn-setup").click(); });
     return;
   }
-  homeOrder = homeOrder.filter(function(id){return !!findPost(id);});
+  homeOrder = homeOrder.filter(function(id){ var p = findPost(id); return !!p && C.isPlayable(p); });
+  if(activePosts().length && !homeOrder.length && !activePosts().some(function(p){ return C.isPlayable(p); })){
+    feed.innerHTML = '<div class="empty"><div class="big">𝕏</div><h1>目前沒有播得了的影片</h1>'+
+      '<p>到「分類」頁看每支的原因，可以刪掉或點一下再試。</p></div>';
+    return;
+  }
   if(!activePosts().length && !homeOrder.length){
     feed.innerHTML = '<div class="empty"><div class="big">𝕏</div><h1>影片都在封存裡</h1>'+
       '<p>到「分類」頁點「封存」篩選，可以把想看的移回來。</p></div>';
@@ -1760,6 +1800,7 @@ function renderClassifyList(){
       '<div class="score-line">推薦分數 '+C.displayScore(scores[p.id]?scores[p.id].total:0)+
         ((p.stats&&p.stats.v)?'（看過 '+p.stats.v+' 次）':'（還沒看過）')+'</div>'+
       (p.archivedAt ? '<div class="score-line">'+(p.archivedBy==="manual"?"手動封存":"分數墊底自動封存")+'於 '+fmtDate(p.archivedAt)+'，'+fmtDate(C.archiveDeleteAt(p))+' 刪除</div>' : '')+
+      (p.bad ? '<div class="bad-line">播不了：'+esc(p.bad.why)+(p.bad.kind==="temp"?"":"。可以刪掉，或點這張卡片再試")+'</div>' : '')+
       '<div class="ltags">'+tags+'</div></span></button>'+
       '<div class="item-btns"><button class="arc-btn" type="button" data-act="arc">'+(p.archivedAt?"移回":"封存")+'</button>'+
       '<button class="del-btn" type="button" data-act="del">刪除</button></div></div>';
@@ -1907,7 +1948,12 @@ function fetchFxDirect(id){
     var done = false;
     var timer = setTimeout(function(){ if(!done){ done = true; reject(new Error("timeout")); } }, 9000);
     fetch("https://api.fxtwitter.com/status/"+encodeURIComponent(id))
-      .then(function(res){ if(!res.ok) throw new Error("fx "+res.status); return res.json(); })
+      .then(function(res){
+        if(res.ok) return res.json();
+        return res.json().catch(function(){ return {}; }).then(function(b){
+          var e = new Error("fx "+res.status); e.status = res.status; e.fxMessage = b && b.message; throw e;
+        });
+      })
       .then(function(d){ if(!done){ done = true; clearTimeout(timer); resolve(d); } },
             function(e){ if(!done){ done = true; clearTimeout(timer); reject(e); } });
   });
@@ -1924,7 +1970,13 @@ function fetchFxViaScript(id){
 }
 function applyMedia(post, data){
   var m = C.parseFxMedia(data);
-  if(!m) throw new Error("no media");
+  if(!m){
+    var e = new Error("no media");
+    if(data && data.code && data.code!==200){ e.status = data.code; e.fxMessage = data.message; }
+    else e.noMedia = true;
+    throw e;
+  }
+  delete post.bad;
   if(m.videoUrl){ post.videoUrl = m.videoUrl; post.mediaQ = C.MEDIA_Q; }
   if(m.posterUrl) post.posterUrl = m.posterUrl;
   if(m.photoUrl) post.photoUrl = m.photoUrl;
@@ -1952,7 +2004,7 @@ function thumbHTML(p){
 var thumbQueue = [], thumbBusy = 0;
 function fillThumbs(posts){
   posts.forEach(function(p){
-    if(thumbSrc(p) || mediaFailAt[p.id] || thumbQueue.indexOf(p.id)>=0) return;
+    if(thumbSrc(p) || mediaFailAt[p.id] || !C.isPlayable(p) || thumbQueue.indexOf(p.id)>=0) return;
     thumbQueue.push(p.id);
   });
   nextThumb();
@@ -1963,7 +2015,8 @@ function nextThumb(){
     if(!post || thumbSrc(post)) continue;
     thumbBusy++;
     var done = function(){ thumbBusy--; nextThumb(); };
-    (hasMedia(post) ? refetchPoster(post) : fetchMedia(post)).then(function(pp){ setThumb(pp); done(); }, done);
+    (hasMedia(post) ? refetchPoster(post) : fetchMedia(post)).then(function(pp){ setThumb(pp); done(); },
+      function(){ if(view==="classify") markBadInList(post); done(); });
   }
 }
 function refetchPoster(post){
@@ -1972,6 +2025,14 @@ function refetchPoster(post){
     if(m && m.posterUrl){ post.posterUrl = m.posterUrl; save(); }
     return post;
   });
+}
+function markBadInList(post){
+  if(!post.bad) return;
+  var item = document.querySelector('#classify-list .list-item[data-id="'+(window.CSS&&CSS.escape?CSS.escape(post.id):post.id)+'"] .list-text');
+  if(!item || item.querySelector(".bad-line")) return;
+  var d = document.createElement("div"); d.className = "bad-line";
+  d.textContent = "播不了："+post.bad.why+(post.bad.kind==="temp"?"":"。可以刪掉，或點這張卡片再試");
+  item.insertBefore(d, item.querySelector(".ltags"));
 }
 function setThumb(post){
   var src = post && thumbSrc(post);
@@ -1982,11 +2043,12 @@ function setThumb(post){
 function fetchMedia(post){
   if(hasMedia(post)) return Promise.resolve(post);
   if(mediaPromises[post.id]) return mediaPromises[post.id];
-  var id = post.id;
+  var id = post.id, firstErr = null;
   dg(id, "fxDirect", "抓取中…");
   var p = fetchFxDirect(id)
     .then(function(d){ dg(id, "fxDirect", "成功"); return applyMediaDiag(post, d, "fxDirect"); },
           function(e){ dg(id, "fxDirect", "失敗："+errText(e)); throw e; })
+    .catch(function(e){ firstErr = e; throw e; })
     .catch(function(){
       dg(id, "fxScript", "抓取中…");
       return fetchFxViaScript(id).then(function(d){ dg(id, "fxScript", "成功"); return applyMediaDiag(post, d, "fxScript"); },
@@ -1994,7 +2056,11 @@ function fetchMedia(post){
     })
     .catch(function(err){
       if(post.videoUrl) return post;   // 換最高畫質沒成功：先用原本存的影片檔
-      mediaFailAt[post.id] = Date.now(); throw err;
+      mediaFailAt[post.id] = Date.now();
+      var r = C.failReason(firstErr || err, post.bad);
+      post.bad = {kind:r.kind, why:r.why, at:Date.now(), n:r.n||1};
+      save();
+      throw err;
     })
     .then(function(v){ delete mediaPromises[post.id]; return v; },
           function(e){ delete mediaPromises[post.id]; throw e; });
@@ -2213,8 +2279,8 @@ function showNativeVideo(wrap, post){
     wrap.innerHTML = embedPlaceholder(post, "影片重新載入中…");
     fetchMedia(post).then(function(){
       if(!document.body.contains(wrap)) return;
-      if(post.videoUrl) showNativeVideo(wrap, post); else showIframeFallback(wrap, post);
-    }).catch(function(){ if(document.body.contains(wrap)) showIframeFallback(wrap, post); });
+      if(post.videoUrl) showNativeVideo(wrap, post); else skipBad(wrap, post);
+    }).catch(function(){ if(document.body.contains(wrap)) skipBad(wrap, post); });
   });
   tryPlay(wrap, video, false);
 }
@@ -2272,7 +2338,7 @@ function injectEmbed(wrap){
   if(wrap.querySelector("iframe.embed-frame, img.post-photo")) return;
   if(hasMedia(post)){ if(post.videoUrl) showNativeVideo(wrap, post); else showPhoto(wrap, post); return; }
   if(wrap.dataset.loading) return;
-  if(mediaFailAt[post.id] && Date.now()-mediaFailAt[post.id] < 30000){ showIframeFallback(wrap, post); return; }
+  if(!C.isPlayable(post)){ skipBad(wrap, post); return; }
   wrap.dataset.loading = "1";
   wrap.innerHTML = embedPlaceholder(post, "影片載入中…");
   fetchMedia(post).then(function(){
@@ -2283,8 +2349,29 @@ function injectEmbed(wrap){
     else showIframeFallback(wrap, post);
   }).catch(function(){
     delete wrap.dataset.loading;
-    if(document.body.contains(wrap)) showIframeFallback(wrap, post);
+    if(document.body.contains(wrap)) skipBad(wrap, post);
   });
+}
+/* 播不了的：不在主頁留一個死畫面，直接拿掉、換下一支；原因寫在分類頁清單 */
+function skipBad(wrap, post){
+  dg(post.id, "video", "跳過："+((post.bad&&post.bad.why)||"抓不到影片"));
+  var id = post.id;
+  homeOrder = homeOrder.filter(function(x){ return x!==id; });
+  var feed = document.getElementById("feed");
+  var top = feed.scrollTop;
+  Array.prototype.forEach.call(feed.querySelectorAll('.post[data-id="'+id+'"]'), function(sec){
+    var w = sec.querySelector("[data-embed]");
+    if(current && current.wrap===w) current = null;
+    sec.remove();
+  });
+  feed.scrollTop = top;
+  if(view==="classify") renderClassifyList();
+  if(!feed.querySelector(".post")){ if(view==="home") renderHome(); return; }
+  if(feed.querySelectorAll(".post").length < 3) appendMore();
+  var h = feed.clientHeight || 1;
+  var secs = feed.querySelectorAll(".post [data-embed]");
+  var next = secs[Math.min(secs.length-1, Math.round(top / h))];
+  if(next && view==="home") injectEmbed(next);
 }
 /* 同時留著的影片不超過 5 支，滑很久也不會越來越卡；滑回去會重新載入 */
 var loadedWraps = [];
