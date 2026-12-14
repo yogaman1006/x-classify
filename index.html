@@ -966,7 +966,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.6 網頁版";
+  var APP_VERSION = "V3.7 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1541,8 +1541,7 @@ function sectionHTML(p){
     '<div class="newtag-row" hidden><input type="text" placeholder="新增分類，例：鍬形蟲" aria-label="新增分類" enterkeyhint="done">'+
     '<button class="btn primary" type="button" data-act="submit-tag">新增</button></div>'+
     '<div class="ov-row ov-line"><div class="tagrow" aria-label="分類標籤">'+tagRowHTML(p)+'</div>'+
-    '<button class="ov-btn" type="button" data-act="ov-del">刪除這支</button>'+
-    '<button class="ov-btn" type="button" data-act="ov-diag">播放狀況</button></div>'+
+    '<button class="ov-btn" type="button" data-act="ov-del">刪除這支</button></div>'+
     '</div></section>';
 }
 function mountSections(feed, ids){
@@ -1562,7 +1561,7 @@ function mountSections(feed, ids){
   });
   return added;
 }
-/* 長按影片 0.7 秒：叫出標籤、刪除、播放狀況、☰ */
+/* 長按影片 0.7 秒：叫出標籤、＋、刪除、☰ */
 function bindLongPress(sec, post){
   var wrap = sec.querySelector("[data-embed]");
   var timer = null, sx = 0, sy = 0;
@@ -1706,8 +1705,6 @@ function bindOvActs(sec, post){
       }, 3500);
     }
   });
-  var dg = sec.querySelector('[data-act="ov-diag"]');
-  if(dg) dg.addEventListener("click", function(){ openDiag(post.id, sec.querySelector("[data-embed]")); });
 }
 
 /* ---------- 觀看紀錄：每支停留多久、看完沒、有沒有開聲音／加標籤／點開原貼文 ---------- */
