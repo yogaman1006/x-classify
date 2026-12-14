@@ -286,7 +286,7 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .item-btns{display:flex;flex-direction:column;gap:8px}
 .arc-btn{min-width:44px;min-height:44px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:16px;font-weight:700;padding:8px 12px;white-space:nowrap}
 .embed-fallback .diag-last{margin-top:8px;font-size:16px;color:var(--warn)}
-/* 看影片畫面：影片撐滿，只留小而半透明的標籤列和「開啟 X」疊在底部 */
+/* 看影片畫面：影片撐滿；長按才出現的標籤列和按鈕疊在底部 */
 #view-home .post{position:relative;padding:0;gap:0;display:block;max-width:none;margin:0}
 #view-home .embed-wrap{position:absolute;inset:0;border:0;border-radius:0;background:#000;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .ov{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:24px 64px calc(10px + env(safe-area-inset-bottom)) 10px;
@@ -296,7 +296,6 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .ov .tagchip{min-height:44px;padding:6px 14px;font-size:17px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff}
 .ov .tagchip.on{background:rgba(29,155,240,.85);border-color:transparent}
 .ov .tagchip.add{min-width:44px;padding:6px 0;border-style:dashed;color:#fff}
-.ov .open-x{min-height:44px;padding:6px 12px;font-size:16px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;flex:none}
 .ov .newtag-row input{background:rgba(0,0,0,.6);border-color:rgba(255,255,255,.35)}
 .to-classify{position:absolute;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;width:46px;height:46px;border-radius:50%;
   background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:22px;line-height:1}
@@ -304,7 +303,6 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 #view-home:not(.show-ui) .ov,#view-home:not(.show-ui) .to-classify{opacity:0;pointer-events:none}
 .ov .ov-btn{min-height:44px;padding:6px 14px;border-radius:999px;font-size:16px;font-weight:800;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;flex:none}
 .ov .ov-btn.armed{background:var(--danger);border-color:var(--danger)}
-.ov-acts .ov-gap{flex:1}
 #view-home .embed-wrap,.native-video{touch-action:manipulation}
 .skip-flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:10px 20px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:20px;font-weight:800;opacity:0;pointer-events:none}
 .skip-flash.show{animation:skipflash .7s ease-out}
@@ -820,7 +818,8 @@ function feedBatch(state, recent, count, rng, scores){
   var ids = state.posts.filter(function(p){ return !p.archivedAt; }).map(function(p){ return p.id; });
   if(!ids.length) return [];
   var recentList = (recent||[]).slice();
-  var gap = Math.min(Math.floor(ids.length/4), 10);   // 最近播過的幾支先不重複
+  // 最近播過的幾支先不重複；只有 2、3 支時至少不連播同一支（不然常常一直播同一支）
+  var gap = ids.length < 2 ? 0 : Math.min(Math.max(1, Math.floor(ids.length/4)), ids.length-1, 10);
   var out = [];
   for(var k=0;k<count;k++){
     var block = {};
@@ -931,7 +930,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3 網頁版";
+  var APP_VERSION = "V3.3 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1212,12 +1211,10 @@ function handleIntake(text, options){
   if(r.changed) save();
   if(r.queue.length){
     goHome(r.queue);
-    prefetchMedia(r.queue);
-    toast("新增 "+r.added.length+" 支，先播新的");
+    prefetchMedia(r.queue);   // 不跳提示：看影片畫面保持乾淨，直接播新的就是回饋
   }else{
     var first = C.extractPosts(text)[0];
     if(first && findPost(first.id)) playPost(first.id);
-    toast("這支已經分類過了，在影片下方改標籤");
   }
   return r;
 }
@@ -1503,8 +1500,7 @@ function sectionHTML(p){
     '<button class="btn primary" type="button" data-act="submit-tag">新增</button></div>'+
     '<div class="ov-row"><div class="tagrow" aria-label="分類標籤">'+tagRowHTML(p)+'</div></div>'+
     '<div class="ov-row ov-acts"><button class="ov-btn" type="button" data-act="ov-del">刪除這支</button>'+
-    '<button class="ov-btn" type="button" data-act="ov-diag">播放狀況</button><span class="ov-gap"></span>'+
-    '<a class="open-x" href="'+esc(p.url)+'" target="_blank" rel="noopener">開啟 X</a></div>'+
+    '<button class="ov-btn" type="button" data-act="ov-diag">播放狀況</button></div>'+
     '</div></section>';
 }
 function mountSections(feed, ids){
@@ -1519,14 +1515,12 @@ function mountSections(feed, ids){
     sec.dataset.tagsig = tagSig(post);
     bindLongPress(sec, post);
     bindOvActs(sec, post);
-    var openX = sec.querySelector(".open-x");
-    if(openX) openX.addEventListener("click", function(){ markStrong(sec, "open"); });
     var w = sec.querySelector("[data-embed]");
     if(embedObserver && w) embedObserver.observe(w);
   });
   return added;
 }
-/* 長按影片 0.7 秒：叫出標籤、刪除、播放狀況、開啟 X、☰ */
+/* 長按影片 0.7 秒：叫出標籤、刪除、播放狀況、☰ */
 function bindLongPress(sec, post){
   var wrap = sec.querySelector("[data-embed]");
   var timer = null, sx = 0, sy = 0;
@@ -1844,8 +1838,7 @@ function renderTagMgmt(){
 function embedPlaceholder(post, msg){
   var d = diag[post.id];
   var last = d && d.last ? '<div class="diag-last">'+esc(d.last)+'</div>' : '';
-  return '<div class="embed-fallback"><div class="big">𝕏</div>'+esc(msg||"影片載入中…")+last+'<br>'+
-    '<a href="'+esc(post.url)+'" target="_blank" rel="noopener">在 X 開啟這支</a>'+
+  return '<div class="embed-fallback"><div class="big">𝕏</div>'+esc(msg||"影片載入中…")+last+
     (d && d.last ? '<button class="diag-open" type="button" data-act="diag-open">看原因</button>' : '')+'</div>';
 }
 
@@ -2056,8 +2049,8 @@ function soundUp(){
 }
 ["touchend","click"].forEach(function(n){ document.addEventListener(n, soundUp, true); });
 
-/* 點兩下快轉 5 秒，接著再點每下多 10 秒（5、15、25…）；快轉到結尾就停在結尾前，不會跳到下一支 */
-var SKIP_FIRST = 5, SKIP_MORE = 10, TAP_GAP = 450;
+/* 點兩下快轉 5 秒，接著再點，累計秒數每下乘 3（5、15、45、135…）；快轉到結尾就停在結尾前，不會跳到下一支 */
+var SKIP_FIRST = 5, SKIP_FACTOR = 3, TAP_GAP = 450;
 function seekMax(video){ var d = video.duration; return (isFinite(d) && d>0) ? Math.max(0, d-0.3) : 0; }
 function skipForward(wrap, video, secs, total){
   var max = seekMax(video);
@@ -2069,7 +2062,7 @@ function skipForward(wrap, video, secs, total){
   try{ video.currentTime = t; }catch(e){}
   var f = wrap.querySelector(".skip-flash");
   if(!f){ f = document.createElement("div"); f.className = "skip-flash"; f.setAttribute("aria-hidden","true"); wrap.appendChild(f); }
-  f.textContent = "⏩ "+total+" 秒";
+  f.textContent = "快轉 "+total+" 秒";
   f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
   return true;
 }
@@ -2093,13 +2086,13 @@ function showNativeVideo(wrap, post){
   trackLoaded(wrap);
   dg(post.id, "video", "建立播放器，等影片檔回應…");
   playBtn.addEventListener("click", function(){ playBtn.hidden = true; tryPlay(wrap, video, true); });
-  // 點一下：沒有作用（停住時才會開始播）；點兩下快轉 5 秒，連著再點每下多 10 秒
+  // 點一下：沒有作用（停住時才會開始播）；點兩下快轉 5 秒，連著再點累計乘 3
   var lastTapAt = 0, chain = 0;
   onV(video, "click", function(){
     var now = Date.now();
     if(now - lastTapAt < TAP_GAP){
       if(!chain){ chain = SKIP_FIRST; skipForward(wrap, video, SKIP_FIRST, chain); }
-      else{ chain += SKIP_MORE; skipForward(wrap, video, SKIP_MORE, chain); }
+      else{ var next = chain * SKIP_FACTOR; skipForward(wrap, video, next - chain, next); chain = next; }
     }else chain = 0;
     lastTapAt = now;
     if(video.paused) tryPlay(wrap, video, true);
