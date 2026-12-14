@@ -1,0 +1,2113 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="X 分類">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>X 影片分類</title>
+<style>
+:root{
+  --bg:#000; --panel:#111418; --panel2:#1a1f26; --line:#2b333f;
+  --text:#f5f7fa; --muted:#a7b2c0; --accent:#1d9bf0; --accent-dark:#0b6ea8;
+  --good:#00ba7c; --warn:#f5b301; --danger:#f4212e;
+  --bottom-pad:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  font-size:18px;line-height:1.55;display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* ---------- top bar ---------- */
+header{padding:calc(8px + env(safe-area-inset-top,0px)) 16px 6px;display:flex;align-items:center;gap:10px}
+.logo{font-size:26px;font-weight:900;letter-spacing:-.5px;line-height:1}
+.logo span{color:var(--accent)}
+.counts{color:var(--muted);font-size:16px;margin-left:auto;text-align:right}
+.counts b{color:var(--text);font-size:19px}
+.counts .un b{color:var(--warn)}
+.searchbar{padding:2px 16px 10px}
+.searchbar input{
+  width:100%;min-height:44px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);padding:10px 20px;font-size:18px;
+}
+.searchbar input::placeholder{color:var(--muted)}
+.filters{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:0 16px 10px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.filters .chip{flex:none}
+.chip{
+  min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);font-size:17px;font-weight:600;color:var(--text);
+}
+.chip .n{color:var(--muted);font-weight:500;margin-left:5px}
+.chip.on{background:var(--text);color:#000;border-color:var(--text)}
+.chip.on .n{color:#444}
+.chip.untagged.on{background:var(--warn);border-color:var(--warn)}
+.queue-banner{
+  margin:12px 16px 0;min-height:72px;border-radius:18px;padding:10px 14px;
+  display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;text-align:left;
+  background:rgba(245,179,1,.13);border:1px solid var(--warn);color:var(--text);
+}
+.queue-num{
+  width:52px;height:52px;border-radius:50%;background:var(--warn);color:#000;
+  display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;
+}
+.queue-copy b{display:block;font-size:20px;line-height:1.25}
+.queue-copy small{display:block;color:var(--muted);font-size:16px;line-height:1.35;margin-top:2px}
+.queue-arrow{font-size:34px;line-height:1;color:var(--warn);font-weight:700}
+.import-wrap{padding:12px 16px 0}
+.import-btn{
+  width:100%;min-height:76px;border-radius:18px;padding:12px 16px;
+  display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;text-align:left;
+  background:var(--accent);border:1px solid var(--accent);color:#fff;
+}
+.import-btn:active{background:var(--accent-dark)}
+.import-icon{
+  width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.22);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;line-height:1;
+}
+.import-copy b{display:block;font-size:23px;line-height:1.25}
+.import-copy small{display:block;color:rgba(255,255,255,.88);font-size:16px;line-height:1.35;margin-top:2px}
+.import-arrow{font-size:34px;line-height:1;font-weight:700}
+.import-result{
+  margin:10px 0 0;border:1px solid var(--good);border-radius:14px;padding:10px 14px;
+  color:var(--good);font-size:17px;font-weight:700;background:rgba(0,186,124,.1);
+}
+.mode-card{border:1px solid var(--line);border-radius:18px;padding:16px 16px 4px;margin-bottom:18px}
+.mode-card.recommended{border-color:var(--accent)}
+.mode-title{font-size:23px;font-weight:900;line-height:1.35;margin:0 0 8px}
+.mode-tag{
+  display:inline-block;background:var(--accent);color:#fff;border-radius:999px;
+  padding:2px 12px;font-size:15px;font-weight:800;vertical-align:3px;margin-left:8px;
+}
+.mode-card .section-title{margin-top:18px}
+
+/* ---------- feed ---------- */
+main{flex:1;min-height:0;position:relative}
+#feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain}
+.post{
+  height:100%;scroll-snap-align:start;scroll-snap-stop:always;
+  display:flex;flex-direction:column;padding:14px 16px 12px;gap:10px;
+}
+.post-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.author{font-size:21px;font-weight:800}
+.post-date{color:var(--muted);font-size:15px}
+.post-tags{display:flex;flex-wrap:wrap;gap:7px}
+.tagpill{background:var(--accent-dark);color:#fff;border-radius:999px;padding:4px 13px;font-size:16px;font-weight:700}
+.tagpill.none{background:var(--panel2);color:var(--warn);border:1px dashed var(--warn)}
+.embed-wrap{flex:1;min-height:0;overflow:hidden;border-radius:18px;background:var(--panel);border:1px solid var(--line);position:relative}
+.embed-frame{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:transparent}
+.native-video{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000;object-fit:contain}
+.post-photo{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000;object-fit:contain}
+.sound-btn{
+  position:absolute;top:12px;right:12px;z-index:3;min-height:44px;padding:8px 16px;
+  border-radius:999px;background:rgba(0,0,0,.68);border:1px solid rgba(255,255,255,.4);
+  color:#fff;font-size:16px;font-weight:800;
+}
+.play-btn{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;
+  min-width:92px;min-height:92px;border-radius:50%;background:rgba(29,155,240,.92);
+  color:#fff;font-size:34px;font-weight:900;line-height:1;
+}
+.embed-fallback .retry-btn{margin-top:16px;min-height:52px;padding:10px 22px;border-radius:999px;background:var(--accent);color:#fff;font-size:17px;font-weight:800}
+.embed-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:36px 14px;color:var(--muted);font-size:17px}
+.embed-fallback .big{font-size:44px;font-weight:900;color:var(--text);line-height:1.1;margin-bottom:12px}
+.embed-fallback a{color:var(--accent);font-weight:700}
+.post-actions{display:grid;grid-template-columns:1.4fr 1fr .8fr;gap:10px}
+.btn{
+  min-height:56px;border-radius:16px;padding:10px 14px;font-size:18px;font-weight:800;
+  background:var(--panel2);color:var(--text);border:1px solid var(--line);
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center;
+}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:active{background:var(--accent-dark)}
+.btn.danger{color:#ff6b74}
+.btn.danger.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
+.btn:disabled{opacity:.45}
+
+.empty{height:100%;overflow-y:auto;padding:28px 22px calc(28px + var(--bottom-pad));text-align:center}
+.empty .big{font-size:54px;font-weight:900;line-height:1}
+.empty h1{font-size:27px;margin:16px 0 8px;line-height:1.35}
+.empty p{color:var(--muted);font-size:18px;margin:0 auto 20px;max-width:34em}
+.empty .flow{
+  text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:18px;
+  padding:18px 20px;margin:0 auto 22px;max-width:560px;font-size:18px;
+}
+.empty .flow li{margin:9px 0}
+.empty .row{display:flex;flex-direction:column;gap:12px;max-width:560px;margin:0 auto}
+.no-result{padding:44px 22px;text-align:center;color:var(--muted);font-size:18px}
+
+/* ---------- bottom bar ---------- */
+nav.bottom{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  padding:10px 12px calc(10px + var(--bottom-pad));
+  border-top:1px solid var(--line);background:rgba(10,12,15,.96);
+}
+nav.bottom button{
+  min-height:60px;border-radius:16px;font-size:17px;font-weight:800;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:6px 2px;white-space:nowrap;
+}
+nav.bottom button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:19px}
+nav.bottom .badge{
+  display:inline-block;min-width:26px;padding:0 7px;border-radius:999px;background:var(--warn);color:#000;font-size:15px;margin-left:5px;vertical-align:2px;
+}
+
+/* ---------- sheets / panels ---------- */
+.scrim{
+  position:fixed;inset:0;background:rgba(0,0,0,.66);z-index:40;display:none;
+  align-items:flex-end;justify-content:center;
+}
+.scrim.open{display:flex}
+.sheet{
+  width:100%;max-width:640px;max-height:92dvh;overflow-y:auto;background:var(--panel);
+  border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;
+  padding:20px 20px calc(20px + var(--bottom-pad));
+}
+.sheet h2{font-size:24px;margin:0 0 6px;line-height:1.35}
+.sheet .sub{color:var(--muted);margin:0 0 16px;font-size:17px}
+.sheet .close-row{display:flex;align-items:flex-start;gap:12px}
+.sheet .close-row h2{flex:1}
+.xbtn{min-width:48px;min-height:48px;border-radius:50%;background:var(--panel2);font-size:22px;color:var(--text)}
+.progress{color:var(--accent);font-weight:800;font-size:16px;margin-bottom:4px}
+.classify-target{
+  background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:16px;word-break:break-all;
+}
+.classify-target .who{font-size:20px;font-weight:800;word-break:normal}
+.classify-target a{color:var(--accent);font-size:16px}
+.pick-label{font-size:17px;color:var(--muted);margin:0 0 10px}
+.pick-chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.pick{
+  min-height:52px;padding:10px 18px;border-radius:999px;border:2px solid var(--line);
+  background:var(--panel2);font-size:19px;font-weight:700;color:var(--text);
+}
+.pick.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.no-tags{color:var(--muted);font-size:17px}
+.newtag{display:flex;gap:10px;margin-bottom:18px}
+.newtag input{
+  flex:1;min-width:0;min-height:56px;border-radius:16px;border:1px solid var(--line);
+  background:var(--bg);padding:10px 16px;font-size:19px;
+}
+.sheet-actions{display:grid;grid-template-columns:1fr 1.6fr;gap:12px}
+.sheet-actions .btn{min-height:62px;font-size:19px}
+textarea.paste{
+  width:100%;min-height:130px;border-radius:16px;border:1px solid var(--line);background:var(--bg);
+  padding:14px 16px;font-size:18px;margin-bottom:14px;resize:vertical;
+}
+.steps{margin:0 0 18px;padding-left:26px;font-size:18px}
+.steps li{margin:11px 0}
+.steps b{color:#fff}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;background:var(--panel2);border-radius:8px;padding:2px 8px;word-break:break-all}
+.prefix-box{display:flex;gap:10px;margin-bottom:18px}
+.prefix-box input{
+  flex:1;min-width:0;min-height:56px;border-radius:14px;border:1px solid var(--line);
+  background:var(--bg);padding:10px 14px;font-size:16px;
+}
+.copy-box{margin-bottom:18px}
+.copy-box textarea{
+  width:100%;min-height:150px;border-radius:16px;border:1px solid var(--line);background:var(--bg);
+  padding:14px 16px;font-size:16px;line-height:1.6;resize:vertical;margin-bottom:10px;
+}
+.copy-box .btn{width:100%;min-height:58px}
+.setup-note{color:var(--muted);font-size:17px;margin:0 0 14px}
+.warnbox{
+  border:1px solid var(--warn);border-radius:16px;padding:14px 16px;margin-bottom:18px;font-size:17px;background:rgba(245,179,1,.08);
+}
+.stack{display:flex;flex-direction:column;gap:12px}
+.stack .btn{min-height:60px;font-size:19px}
+.section-title{font-size:20px;font-weight:800;margin:24px 0 10px}
+.section-title:first-of-type{margin-top:6px}
+#toast{
+  position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:calc(96px + var(--bottom-pad));
+  background:var(--text);color:#000;font-weight:800;font-size:17px;border-radius:999px;
+  padding:12px 22px;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;
+  max-width:92vw;text-align:center;
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (min-width:720px){
+  .post{max-width:640px;margin:0 auto;width:100%}
+  .filters,.searchbar,header{max-width:640px;margin:0 auto;width:100%}
+  .queue-banner{max-width:608px;margin-left:auto;margin-right:auto;width:calc(100% - 32px)}
+  .import-wrap{max-width:640px;margin:0 auto;width:100%}
+  nav.bottom{max-width:640px;margin:0 auto;width:100%}
+}
+.post-meta{display:flex;align-items:center;gap:10px;min-height:44px}
+.post-meta .author{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pending-badge{color:var(--warn);border:1px dashed var(--warn);border-radius:999px;padding:2px 12px;font-size:15px;font-weight:700;white-space:nowrap}
+.open-x{min-height:44px;padding:8px 14px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--accent);font-weight:800;font-size:16px;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.del-btn{min-width:44px;min-height:44px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:#ff6b74;font-size:16px;font-weight:700;padding:8px 12px;white-space:nowrap}
+.del-btn.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
+.tagrow{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 0 4px;scrollbar-width:none;align-items:center}
+.tagrow::-webkit-scrollbar{display:none}
+.tagchip{flex:none;min-height:48px;padding:9px 18px;border-radius:999px;border:2px solid var(--line);background:var(--panel2);font-size:18px;font-weight:700;color:var(--text)}
+.tagchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tagchip.add{border-style:dashed;color:var(--accent)}
+.tag-hint{flex:none;color:var(--muted);font-size:16px}
+.newtag-row{display:flex;gap:10px}
+.newtag-row input{flex:1;min-width:0;min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--panel);padding:10px 16px;font-size:18px}
+.newtag-row .btn{min-height:52px}
+.two-steps{font-size:20px}
+nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#view-home{flex:1;min-height:0;display:flex;flex-direction:column}
+#view-classify{flex:1;min-height:0;overflow-y:auto;padding-bottom:24px}
+.pending-summary{margin:4px 16px 12px;width:calc(100% - 32px);min-height:72px;border-radius:18px;padding:12px 18px;display:flex;align-items:center;gap:14px;text-align:left;background:rgba(245,179,1,.13);border:1px solid var(--warn);color:var(--text);font-size:20px;font-weight:800}
+.pending-summary .num{font-size:34px;color:var(--warn);font-weight:900}
+.pending-summary small{display:block;color:var(--muted);font-size:16px;font-weight:600}
+.classify-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 16px 6px}
+.classify-actions .btn{min-height:60px;font-size:18px}
+.classify-section{padding:8px 16px 0}
+.classify-section h2{font-size:21px;margin:16px 0 10px}
+.tagmgmt-row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.tagmgmt-row input{flex:1;min-width:0;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel);padding:8px 14px;font-size:18px}
+.tagmgmt-row .cnt{color:var(--muted);font-size:16px;white-space:nowrap}
+.tagmgmt-row .btn{min-height:52px;padding:8px 14px;font-size:16px}
+.list-item{display:flex;gap:10px;align-items:stretch;margin-bottom:10px}
+.list-main{flex:1;min-width:0;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;color:var(--text)}
+.list-main .who{font-size:19px;font-weight:800}
+.list-main .meta{color:var(--muted);font-size:15px;margin-top:2px;word-break:break-all}
+.list-main .ltags{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+@media (min-width:720px){#view-classify{max-width:640px;margin:0 auto;width:100%}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}#feed{scroll-behavior:auto}}
+
+.notice{margin:10px 16px 0;border:1px solid var(--warn);border-radius:14px;padding:10px 14px;font-size:17px;background:rgba(245,179,1,.1)}
+.clip-pill{position:absolute;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:6;min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:17px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.setup-steps{margin:0 0 16px;padding-left:24px;font-size:18px}
+.setup-steps li{margin:10px 0}
+.item-btns{display:flex;flex-direction:column;gap:8px}
+.arc-btn{min-width:44px;min-height:44px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:16px;font-weight:700;padding:8px 12px;white-space:nowrap}
+.embed-fallback .diag-last{margin-top:8px;font-size:16px;color:var(--warn)}
+/* 看影片畫面：影片撐滿，只留小而半透明的標籤列和「開啟 X」疊在底部 */
+#view-home .post{position:relative;padding:0;gap:0;display:block;max-width:none;margin:0}
+#view-home .embed-wrap{position:absolute;inset:0;border:0;border-radius:0;background:#000;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ov{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:24px 64px calc(10px + env(safe-area-inset-bottom)) 10px;
+  background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));display:flex;flex-direction:column;gap:8px}
+.ov-row{display:flex;align-items:center;gap:8px}
+.ov .tagrow{flex:1;min-width:0;padding:0}
+.ov .tagchip{min-height:44px;padding:6px 14px;font-size:17px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff}
+.ov .tagchip.on{background:rgba(29,155,240,.85);border-color:transparent}
+.ov .tagchip.add{min-width:44px;padding:6px 0;border-style:dashed;color:#fff}
+.ov .open-x{min-height:44px;padding:6px 12px;font-size:16px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;flex:none}
+.ov .newtag-row input{background:rgba(0,0,0,.6);border-color:rgba(255,255,255,.35)}
+.to-classify{position:absolute;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;width:46px;height:46px;border-radius:50%;
+  background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:22px;line-height:1}
+.embed-fallback .diag-open{margin-top:14px;min-height:44px;padding:6px 18px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-size:17px}
+.diag-pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:17px;line-height:1.5;margin:0 0 12px}
+.score-line{font-size:17px;color:var(--muted);margin-top:4px}
+.copy-box pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:16px;margin:0 0 10px}
+</style>
+</head>
+<body>
+<main id="view-home"><div id="feed" aria-live="polite"></div>
+  <button class="to-classify" id="to-classify" type="button" aria-label="分類頁">☰</button>
+  <button class="clip-pill" id="clip-pill" type="button" hidden>貼上新分享的影片</button></main>
+<section id="view-classify" hidden aria-label="分類頁">
+  <header>
+    <div class="logo">𝕏 <span>分類</span></div>
+    <div class="counts" id="counts"></div>
+  </header>
+  <div id="notices"></div>
+  <button class="pending-summary" id="pending-summary" type="button">
+    <span class="num" id="pending-num">0</span>
+    <span>支待分類<small>點此只看待分類清單</small></span>
+  </button>
+  <div class="searchbar"><input id="search" type="search" placeholder="搜尋帳號、#分類、貼文編號" aria-label="搜尋"></div>
+  <div class="filters" id="filters" aria-label="分類篩選"></div>
+  <div class="classify-section">
+    <h2 id="list-title">清單</h2>
+    <div id="classify-list"></div>
+    <h2>標籤管理</h2>
+    <div id="tag-mgmt"></div>
+    <h2>推薦</h2>
+    <p class="setup-note">主頁依你的觀看調整出現頻率：常快速滑掉的少出現，看完、重播、開聲音、加標籤、點開原貼文的常出現，同標籤、同作者的跟著變，另外留兩成隨機。分數和觀看紀錄存在手機的資料檔，會跟備份一起匯出。</p>
+    <div class="row"><button class="btn danger" id="btn-reset-rec" type="button">重置推薦</button></div>
+    <h2>匯入與備份</h2>
+  </div>
+  <div class="classify-actions">
+    <button class="btn" id="btn-reread" type="button">再讀一次待處理檔</button>
+    <button class="btn" id="btn-clip" type="button" hidden>從剪貼簿貼上</button>
+    <button class="btn" id="btn-paste" type="button">貼連結匯入</button>
+    <button class="btn" id="btn-backup" type="button">備份匯出／匯入</button>
+    <button class="btn" id="btn-setup" type="button">設定說明</button>
+  </div>
+</section>
+<nav class="bottom">
+  <button class="on" id="tab-home" type="button">看影片</button>
+  <button id="tab-classify" type="button">分類<span class="badge" id="un-badge" hidden></span></button>
+</nav>
+
+<div class="scrim" id="paste-scrim" role="dialog" aria-modal="true" aria-labelledby="paste-title">
+  <div class="sheet">
+    <div class="close-row"><h2 id="paste-title">貼連結匯入</h2><button class="xbtn" data-close="paste-scrim" type="button" aria-label="關閉">✕</button></div>
+    <p class="sub">平常不用來這裡，分享捷徑存的會自動帶入。這裡是備援。</p>
+    <textarea class="paste" id="paste-text" placeholder="https://x.com/帳號/status/1234567890"></textarea>
+    <div class="stack"><button class="btn primary" id="btn-do-paste" type="button">匯入看影片</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="setup-scrim" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+  <div class="sheet">
+    <div class="close-row"><h2 id="setup-title">用法就兩步</h2><button class="xbtn" data-close="setup-scrim" type="button" aria-label="關閉">✕</button></div>
+    <ol class="steps two-steps">
+      <li>在 X 按「<b>分享</b>」→ 捷徑「<b>X</b>」，跳出「已加入待分類」就繼續滑。</li>
+      <li>點桌面「<b>X 分類</b>」，直接看影片。影片下方點標籤分類，不分就滑下一支。</li>
+    </ol>
+    <div id="setup-web" hidden>
+      <div class="section-title">桌面捷徑「X 分類」要打開的網址</div>
+      <div class="copy-box"><pre id="web-url"></pre><button class="btn primary" id="btn-copy-web-url" type="button">複製這個網址</button></div>
+      <p class="setup-note">影片清單、標籤和分數只存在這支手機的瀏覽器裡，不會上傳。換手機或清除 Safari 資料前，先到「備份匯出／匯入」匯出一份。</p>
+    </div>
+    <div id="setup-scriptable">
+    <div class="section-title">讀不到待處理檔時</div>
+    <ol class="setup-steps">
+      <li>關掉這個畫面，回到 Scriptable 主畫面。</li>
+      <li>點齒輪圖示（設定）→「File Bookmarks」→ 新增。</li>
+      <li>選「Pick Folder」，在 iCloud 雲碟裡選「Shortcuts」資料夾。</li>
+      <li>名稱填 <code>Shortcuts</code>（填別的也可以），存好後再點桌面「X 分類」。</li>
+    </ol>
+    <div class="section-title">桌面捷徑「X 分類」只要一個動作</div>
+    <div class="copy-box">
+      <pre id="run-url"></pre>
+      <button class="btn primary" id="btn-copy-url" type="button">複製這個網址</button>
+    </div>
+    <p class="setup-note">捷徑裡放「打開 URL」，網址填上面這段。改版時只要覆蓋 Scriptable 資料夾裡的「X分類.js」，捷徑和桌面圖示都不用動。</p>
+    <p class="setup-note">點桌面圖示只打開 Scriptable、沒進到這裡時：把捷徑裡的動作換成 Scriptable 的「Run Script」，腳本選 <b id="script-name-b"></b>，打開「Run In App」。</p>
+    </div>
+    <p class="setup-note" id="version-line"></p>
+  </div>
+</div>
+
+<div class="scrim" id="backup-scrim" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+  <div class="sheet">
+    <div class="close-row"><h2 id="backup-title">備份與還原</h2><button class="xbtn" data-close="backup-scrim" type="button" aria-label="關閉">✕</button></div>
+    <div class="warnbox" id="backup-where-web" hidden>資料只存在這支手機的瀏覽器裡。清除 Safari 資料、換手機，或很久沒打開時可能會不見，記得定期匯出一份。匯出時選「儲存到檔案」。</div>
+    <div class="warnbox" id="backup-where">資料存在 iCloud 雲碟 › Scriptable › <b>X分類資料.json</b>，清 Safari 不會掉。每次開啟前的上一版存成 X分類資料-上一版.json。</div>
+    <div class="stack">
+      <button class="btn primary" id="btn-export" type="button">匯出備份 JSON</button>
+      <button class="btn" id="btn-import" type="button">匯入備份 JSON（合併、去重）</button>
+      <input id="import-file" type="file" accept="application/json,.json,text/plain" hidden>
+    </div>
+    <p class="sub" style="margin-top:16px" id="backup-count"></p>
+  </div>
+</div>
+
+<div class="scrim" id="diag-scrim" role="dialog" aria-modal="true" aria-labelledby="diag-title">
+  <div class="sheet">
+    <div class="close-row"><h2 id="diag-title">這支影片的播放狀況</h2><button class="xbtn" data-close="diag-scrim" type="button" aria-label="關閉">✕</button></div>
+    <pre class="diag-pre" id="diag-text"></pre>
+    <div class="stack">
+      <button class="btn primary" id="btn-diag-copy" type="button">複製這段</button>
+      <button class="btn" id="btn-diag-retry" type="button">重新抓這支</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+<script>
+/* XCore：匯入、去重、備份合併、影片網址解析。Scriptable 腳本和 App 頁面共用同一份。 */
+var XCore = (function(){
+"use strict";
+
+var X_RE = /(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/(?:([A-Za-z0-9_]{1,15})\/status(?:es)?|i\/status|i\/web\/status)\/(\d{5,25})/gi;
+
+function isHttpsUrl(u){ return typeof u==="string" && /^https:\/\/[^\s"'<>]+$/.test(u); }
+
+function postUrl(author, id){
+  return author ? "https://x.com/"+author+"/status/"+id : "https://x.com/i/status/"+id;
+}
+
+function normTag(name){
+  return String(name==null?"":name).trim().replace(/^#+/,"").replace(/\s+/g," ").slice(0,30);
+}
+
+function hasTag(post, name){
+  var low = String(name).toLowerCase();
+  return (post.tags||[]).some(function(t){ return t.toLowerCase()===low; });
+}
+
+function extractPosts(text, now){
+  var out = [], seen = {}, m;
+  now = now || Date.now();
+  X_RE.lastIndex = 0;
+  while((m = X_RE.exec(String(text||""))) !== null){
+    var id = m[2];
+    if(seen[id]) continue;
+    seen[id] = true;
+    var author = (m[1] && m[1].toLowerCase()!=="i") ? m[1] : "";
+    out.push({id:id, author:author, url:postUrl(author,id), tags:[], addedAt:now});
+  }
+  X_RE.lastIndex = 0;
+  return out;
+}
+
+/* 分享捷徑每分享一次就在待處理清單多一行；剪貼簿貼上時只取「比上次多出來」的：
+   counts 是上次記下的每支出現次數，回傳多出來那幾支的連結（最後出現的排最後＝最新）和新的次數。 */
+function newSinceCounts(text, counts){
+  counts = counts || {};
+  var seen = {}, last = {}, author = {}, m, pos = 0;
+  X_RE.lastIndex = 0;
+  while((m = X_RE.exec(String(text||""))) !== null){
+    var id = m[2];
+    seen[id] = (seen[id]||0) + 1;
+    last[id] = pos++;
+    if(m[1] && m[1].toLowerCase()!=="i") author[id] = m[1];
+  }
+  X_RE.lastIndex = 0;
+  var fresh = Object.keys(seen).filter(function(id){ return seen[id] > (Number(counts[id])||0); });
+  fresh.sort(function(a, b){ return last[a] - last[b]; });
+  var next = {};
+  Object.keys(counts).forEach(function(id){ next[id] = counts[id]; });
+  Object.keys(seen).forEach(function(id){ if(seen[id] > (Number(next[id])||0)) next[id] = seen[id]; });
+  return {text:fresh.map(function(id){ return postUrl(author[id]||"", id); }).join("\n"), count:fresh.length, counts:next};
+}
+
+function findPost(state, id){
+  for(var i=0;i<state.posts.length;i++) if(state.posts[i].id===id) return state.posts[i];
+  return null;
+}
+
+function ensureTag(state, name){
+  name = normTag(name);
+  if(!name) return null;
+  for(var i=0;i<state.tags.length;i++){
+    if(state.tags[i].name.toLowerCase()===name.toLowerCase()) return state.tags[i];
+  }
+  var t = {name:name, lastUsed:0};
+  state.tags.push(t);
+  return t;
+}
+
+function cleanTags(list){
+  var out = [];
+  (Array.isArray(list)?list:[]).forEach(function(t){
+    var n = normTag(t);
+    if(n && !out.some(function(x){return x.toLowerCase()===n.toLowerCase();})) out.push(n);
+  });
+  return out;
+}
+
+function cleanPost(p){
+  if(!p || typeof p!=="object") return null;
+  var parsed = extractPosts(p.url||"")[0];
+  var id = String(p.id || (parsed&&parsed.id) || "");
+  if(!/^\d{5,25}$/.test(id)) return null;
+  var author = (typeof p.author==="string" && /^[A-Za-z0-9_]{1,15}$/.test(p.author)) ? p.author
+    : (parsed && parsed.author) || "";
+  var out = {
+    id:id, author:author, url:postUrl(author,id),
+    tags:cleanTags(p.tags),
+    addedAt: (typeof p.addedAt==="number" && isFinite(p.addedAt)) ? p.addedAt : 0
+  };
+  ["videoUrl","posterUrl","photoUrl"].forEach(function(k){ if(isHttpsUrl(p[k])) out[k] = p[k]; });
+  var d = cleanDuration(p.duration);
+  if(d) out.duration = d;
+  var st = cleanStats(p.stats);
+  if(st) out.stats = st;
+  if(typeof p.archivedAt==="number" && isFinite(p.archivedAt) && p.archivedAt>0){
+    out.archivedAt = p.archivedAt;
+    out.archivedBy = p.archivedBy==="manual" ? "manual" : "auto";
+  }
+  return out;
+}
+
+function num(x, lo, hi, dflt){
+  return (typeof x==="number" && isFinite(x)) ? Math.min(hi, Math.max(lo, x)) : dflt;
+}
+function cleanDuration(d){
+  return (typeof d==="number" && isFinite(d) && d>0.2 && d<36000) ? Math.round(d*10)/10 : 0;
+}
+/* 觀看紀錄：v＝看過幾次、p＝累計分數、w＝累計觀看秒數、l＝最後一次、h＝最近幾次 [時間, 秒數, 看完比例%, 分數] */
+function cleanStats(s){
+  if(!s || typeof s!=="object") return null;
+  var v = Math.round(num(s.v, 0, 1e6, 0));
+  if(!v) return null;
+  var out = {v:v, p:num(s.p, -1e6, 1e6, 0), w:num(s.w, 0, 1e9, 0), l:num(s.l, 0, 1e14, 0), h:[]};
+  (Array.isArray(s.h)?s.h:[]).slice(-HISTORY).forEach(function(e){
+    if(Array.isArray(e) && e.length===4 && e.every(function(x){return typeof x==="number" && isFinite(x);})) out.h.push(e.slice());
+  });
+  return out;
+}
+function cleanWatching(w){
+  if(!w || typeof w!=="object" || !/^\d{5,25}$/.test(String(w.id||""))) return null;
+  return {
+    id:String(w.id), t:num(w.t, 0, 1e14, 0), secs:num(w.secs, 0, 1e6, 0),
+    duration:cleanDuration(w.duration), loops:Math.round(num(w.loops, 0, 1e4, 0)),
+    kind:w.kind==="still" ? "still" : "video",
+    sound:!!w.sound, tag:!!w.tag, open:!!w.open
+  };
+}
+
+/* 把任何讀進來的資料整理成 {posts, tags}；格式不對就丟出錯誤，不要默默變空。 */
+function normalizeState(raw){
+  if(raw==null) return {posts:[], tags:[]};
+  if(typeof raw!=="object") throw new Error("資料格式不對");
+  var posts = Array.isArray(raw) ? raw : raw.posts;
+  if(!Array.isArray(posts)) throw new Error("資料裡沒有 posts 清單");
+  var state = {posts:[], tags:[]};
+  var index = {};
+  posts.forEach(function(p){
+    var c = cleanPost(p);
+    if(!c) return;
+    if(index[c.id]){
+      var e = index[c.id];
+      c.tags.forEach(function(t){ if(!hasTag(e,t)) e.tags.push(t); });
+      return;
+    }
+    index[c.id] = c;
+    state.posts.push(c);
+  });
+  if(!Array.isArray(raw) && Array.isArray(raw.tags)){
+    raw.tags.forEach(function(t){
+      if(!t) return;
+      var tag = ensureTag(state, typeof t==="string" ? t : t.name);
+      if(tag && typeof t.lastUsed==="number") tag.lastUsed = Math.max(tag.lastUsed, t.lastUsed);
+    });
+  }
+  state.posts.forEach(function(p){ p.tags.forEach(function(t){ ensureTag(state,t); }); });
+  var w = Array.isArray(raw) ? null : cleanWatching(raw.watching);
+  if(w && index[w.id]) state.watching = w;
+  return state;
+}
+
+/* 匯入連結：新的放最前面；已存在的不重複、不動標籤。
+   回傳 queue＝要先播的順序（最後分享的最先播，再來是還沒分類的舊重複）。 */
+function intakeText(state, text, now){
+  now = now || Date.now();
+  var found = extractPosts(text, now);
+  var added = [], pendingDup = [], classifiedDup = 0, changed = false;
+  found.forEach(function(p, i){
+    var existing = findPost(state, p.id);
+    if(existing){
+      if(!existing.author && p.author){
+        existing.author = p.author;
+        existing.url = p.url;
+        changed = true;
+      }
+      if(existing.archivedAt){ unarchivePost(existing); changed = true; }
+      if(existing.tags && existing.tags.length) classifiedDup++;
+      else if(pendingDup.indexOf(existing.id)===-1) pendingDup.push(existing.id);
+    }else{
+      p.addedAt = now + i;
+      state.posts.unshift(p);
+      added.push(p.id);
+      changed = true;
+    }
+  });
+  var newestFirst = added.slice().reverse();
+  return {
+    found:found.length, added:added, changed:changed,
+    pendingDup:pendingDup.length, classifiedDup:classifiedDup,
+    queue:newestFirst.concat(pendingDup)
+  };
+}
+
+/* 備份合併：同一支只合併標籤（不刪掉現有的），沒有的就新增。 */
+function mergeBackup(state, data){
+  var incoming = normalizeState(data);
+  var added = 0, merged = 0;
+  incoming.posts.forEach(function(p){
+    var existing = findPost(state, p.id);
+    if(existing){
+      p.tags.forEach(function(t){ if(!hasTag(existing,t)) existing.tags.push(t); });
+      if(!existing.author && p.author){ existing.author = p.author; existing.url = p.url; }
+      ["videoUrl","posterUrl","photoUrl","duration"].forEach(function(k){ if(!existing[k] && p[k]) existing[k] = p[k]; });
+      // 觀看紀錄不相加（同一份備份匯兩次會重複算），取看過次數多的那份
+      if(p.stats && (!existing.stats || p.stats.v > existing.stats.v)){
+        existing.stats = p.stats;
+        if(p.archivedAt){ existing.archivedAt = p.archivedAt; existing.archivedBy = p.archivedBy; }
+        else { delete existing.archivedAt; delete existing.archivedBy; }
+      }
+      merged++;
+    }else{
+      if(!p.addedAt) p.addedAt = Date.now();
+      state.posts.push(p);
+      added++;
+    }
+  });
+  incoming.tags.forEach(function(t){
+    var tag = ensureTag(state, t.name);
+    if(tag) tag.lastUsed = Math.max(tag.lastUsed||0, t.lastUsed||0);
+  });
+  state.posts.forEach(function(p){ p.tags.forEach(function(t){ ensureTag(state,t); }); });
+  state.posts.sort(function(a,b){ return (b.addedAt||0)-(a.addedAt||0); });
+  return {added:added, merged:merged};
+}
+
+function shuffle(list, rng){
+  rng = rng || Math.random;
+  var a = list.slice();
+  for(var i=a.length-1;i>0;i--){
+    var j = Math.floor(rng()*(i+1));
+    var t=a[i]; a[i]=a[j]; a[j]=t;
+  }
+  return a;
+}
+
+/* 主頁順序：指定的先播，其餘隨機。 */
+function homeOrder(state, firstIds, rng){
+  var all = state.posts.map(function(p){return p.id;});
+  var first = [];
+  (firstIds||[]).forEach(function(id){
+    if(all.indexOf(id)!==-1 && first.indexOf(id)===-1) first.push(id);
+  });
+  var rest = all.filter(function(id){ return first.indexOf(id)===-1; });
+  return first.concat(shuffle(rest, rng));
+}
+
+/* fxtwitter 回應 → mp4／封面／圖片。手機上挑 2.6Mbps 以下最高的 mp4，起播快。 */
+function pickMp4(video){
+  var formats = (video && video.formats || []).filter(function(f){
+    return f && isHttpsUrl(f.url) && (f.container==="mp4" || /\.mp4(\?|$)/.test(f.url));
+  });
+  if(formats.length){
+    var h264 = formats.filter(function(f){ return f.codec!=="hevc" && !/hevc/.test(f.url); });
+    if(h264.length) formats = h264;
+    formats.sort(function(a,b){ return (a.bitrate||0)-(b.bitrate||0); });
+    var chosen = formats[0];
+    formats.forEach(function(f){ if((f.bitrate||0) <= 2600000) chosen = f; });
+    return chosen.url;
+  }
+  return (video && isHttpsUrl(video.url) && /\.mp4(\?|$)/.test(video.url)) ? video.url : "";
+}
+
+function parseFxMedia(data){
+  var tweet = data && data.tweet;
+  if(!tweet || !tweet.media) return null;
+  var media = tweet.media;
+  var videos = Array.isArray(media.videos) ? media.videos.slice() : [];
+  if(!videos.length && Array.isArray(media.all)){
+    videos = media.all.filter(function(m){ return m && (m.type==="video" || m.type==="gif"); });
+  }
+  var out = {videoUrl:"", posterUrl:"", photoUrl:"", author:"", duration:0};
+  if(tweet.author && /^[A-Za-z0-9_]{1,15}$/.test(tweet.author.screen_name||"")) out.author = tweet.author.screen_name;
+  for(var i=0;i<videos.length && !out.videoUrl;i++){
+    out.videoUrl = pickMp4(videos[i]);
+    if(out.videoUrl && isHttpsUrl(videos[i].thumbnail_url)) out.posterUrl = videos[i].thumbnail_url;
+    if(out.videoUrl && cleanDuration(videos[i].duration)) out.duration = cleanDuration(videos[i].duration);
+  }
+  if(!out.videoUrl && Array.isArray(media.photos) && media.photos.length && isHttpsUrl(media.photos[0].url)){
+    out.photoUrl = media.photos[0].url;
+  }
+  return (out.videoUrl || out.photoUrl) ? out : null;
+}
+
+
+/* ---------- 推薦：依觀看行為調整每支出現的頻率，全部在手機本機算 ---------- */
+var HISTORY = 8;
+var REC = {
+  quickSecs: 2,          // 2 秒內滑掉＝不喜歡
+  passSecs: 0.5,         // 不到 0.5 秒是一路滑過去，不算看過
+  guessVideoSecs: 15,    // 取不到影片長度時，用絕對秒數估：當作 15 秒的影片
+  guessStillSecs: 6,     // 圖片、X 播放器（量不到播放進度）：停 6 秒算看完
+  prior: 2,              // 新影片先當作已看過 2 次「中間分數」，播幾次後分數才定型
+  groupPrior: 3,         // 標籤、作者也一樣，要累積幾次才有影響
+  tagWeight: 0.7, authorWeight: 0.7,
+  sharpness: 1.5,        // 分數差 1 分，出現機會約差 4.5 倍
+  minTotal: -2, maxTotal: 3,
+  explore: 0.2           // 兩成純隨機探索
+};
+
+/* 一次觀看換算成分數。ev = {secs, duration, loops, kind:"video"|"still", sound, tag, open} */
+function viewPoints(ev){
+  var secs = num(ev.secs, 0, 1e6, 0);
+  var loops = Math.round(num(ev.loops, 0, 1e4, 0));
+  var still = ev.kind==="still";
+  var duration = still ? 0 : cleanDuration(ev.duration);
+  var base = duration || (still ? REC.guessStillSecs : REC.guessVideoSecs);
+  var ratio = loops>0 ? Math.max(1, secs/base) : secs/base;
+  var pts;
+  if(secs < REC.quickSecs && !loops) pts = -1;                     // 不喜歡
+  else if(loops>=2 || (loops>=1 && ratio>=1.3)) pts = 1.5;          // 重播
+  else if(ratio >= 0.9 || loops>=1) pts = 1;                        // 看完
+  else if(ratio >= 0.35) pts = -0.2;                                // 看一半左右：普通
+  else pts = -0.5;                                                  // 看一下就走
+  var strong = (ev.sound?1:0) + (ev.tag?1:0) + (ev.open?1:0);       // 開聲音、加標籤、點開原貼文
+  pts += 2*strong;
+  return {pts:Math.min(5, pts), ratio:Math.min(9.99, ratio), secs:secs};
+}
+
+/* 記一次觀看。滑過去不到 0.5 秒、也沒有任何動作的不記。回傳這次的分數或 null。 */
+function recordView(post, ev, now){
+  if(!post) return null;
+  var strong = ev.sound || ev.tag || ev.open;
+  if(num(ev.secs,0,1e6,0) < REC.passSecs && !strong && !ev.loops) return null;
+  var r = viewPoints(ev);
+  var s = post.stats || {v:0, p:0, w:0, l:0, h:[]};
+  s.v += 1;
+  s.p = Math.round((s.p + r.pts)*100)/100;
+  s.w = Math.round((s.w + r.secs)*10)/10;
+  s.l = now || Date.now();
+  s.h = (s.h||[]).concat([[s.l, Math.round(r.secs*10)/10, Math.round(r.ratio*100), r.pts]]).slice(-HISTORY);
+  post.stats = s;
+  return r.pts;
+}
+
+/* 上次關掉時還在看的那支：開啟時補記。 */
+function foldWatching(state, now){
+  var w = state.watching;
+  delete state.watching;
+  if(!w) return null;
+  return recordView(findPost(state, w.id), w, now || w.t);
+}
+
+function resetRecommend(state){
+  state.posts.forEach(function(p){ delete p.stats; });
+  delete state.watching;
+}
+
+function clamp(x, lo, hi){ return Math.min(hi, Math.max(lo, x)); }
+
+/* 每支的綜合分數：自己的分數＋同標籤、同作者其他影片的分數（不含自己，避免重複算）。 */
+function scoreAll(state){
+  var tagAgg = {}, authorAgg = {};
+  function add(map, key, s){
+    var a = map[key] || (map[key] = {p:0, v:0});
+    a.p += s.p; a.v += s.v;
+  }
+  state.posts.forEach(function(p){
+    if(!p.stats) return;
+    (p.tags||[]).forEach(function(t){ add(tagAgg, t.toLowerCase(), p.stats); });
+    if(p.author) add(authorAgg, p.author.toLowerCase(), p.stats);
+  });
+  function others(agg, s){
+    if(!agg) return 0;
+    var pv = agg.p - (s ? s.p : 0), vv = agg.v - (s ? s.v : 0);
+    return vv>0 ? pv/(vv+REC.groupPrior) : 0;
+  }
+  var out = {};
+  state.posts.forEach(function(p){
+    var s = p.stats;
+    var own = s ? s.p/(s.v+REC.prior) : 0;
+    var tags = p.tags||[];
+    var tagAff = 0;
+    if(tags.length){
+      tags.forEach(function(t){ tagAff += others(tagAgg[t.toLowerCase()], s); });
+      tagAff /= tags.length;
+    }
+    var authAff = p.author ? others(authorAgg[p.author.toLowerCase()], s) : 0;
+    var total = clamp(own + REC.tagWeight*tagAff + REC.authorWeight*authAff, REC.minTotal, REC.maxTotal);
+    out[p.id] = {total:total, own:own, tag:tagAff, author:authAff, views:s?s.v:0};
+  });
+  return out;
+}
+
+/* 給人看的分數：0～100，50 是中間。 */
+function displayScore(total){ return Math.round(100/(1+Math.exp(-total))); }
+
+/* 接下來要播的幾支。兩成純隨機，八成依分數加權隨機；最近播過的先不重複。
+   回傳 [{id, explore}]。recent 是目前主頁已排好的順序（最後一支是最新）。 */
+function feedBatch(state, recent, count, rng, scores){
+  rng = rng || Math.random;
+  scores = scores || scoreAll(state);
+  var ids = state.posts.filter(function(p){ return !p.archivedAt; }).map(function(p){ return p.id; });
+  if(!ids.length) return [];
+  var recentList = (recent||[]).slice();
+  var gap = Math.min(Math.floor(ids.length/4), 10);   // 最近播過的幾支先不重複
+  var out = [];
+  for(var k=0;k<count;k++){
+    var block = {};
+    recentList.slice(recentList.length-gap).forEach(function(id){ block[id] = 1; });
+    var cand = gap ? ids.filter(function(id){ return !block[id]; }) : ids;
+    if(!cand.length) cand = ids;
+    var explore = rng() < REC.explore;
+    var pick;
+    if(explore){
+      pick = cand[Math.min(cand.length-1, Math.floor(rng()*cand.length))];
+    }else{
+      var weights = cand.map(function(id){
+        var sc = scores[id] ? scores[id].total : 0;
+        return Math.exp(REC.sharpness*sc);
+      });
+      var sum = weights.reduce(function(a,b){return a+b;}, 0);
+      var x = rng()*sum;
+      pick = cand[cand.length-1];
+      for(var i=0;i<cand.length;i++){ x -= weights[i]; if(x<0){ pick = cand[i]; break; } }
+    }
+    out.push({id:pick, explore:explore});
+    recentList.push(pick);
+  }
+  return out;
+}
+
+/* 主頁開頭：指定的（剛分享的）先播，後面接推薦。 */
+function homeStart(state, firstIds, count, rng){
+  var all = {};
+  state.posts.forEach(function(p){ all[p.id] = 1; });
+  var first = [];
+  (firstIds||[]).forEach(function(id){ if(all[id] && first.indexOf(id)===-1) first.push(id); });
+  return first.concat(feedBatch(state, first, count, rng).map(function(x){ return x.id; }));
+}
+
+/* ---------- 封存：分數墊底的自動收起來，不在主頁出現；封存滿 6 個月刪除 ---------- */
+var ARCHIVE = {
+  fraction: 0.1,   // 分數排在最後 10%
+  minViews: 3,     // 而且至少播過 3 次（分數已定型）
+  days: 183        // 封存滿 6 個月（以 183 天計）就刪除
+};
+var DAY = 86400000;
+
+function archivePost(post, by, now){
+  if(!post || post.archivedAt) return false;
+  post.archivedAt = now || Date.now();
+  post.archivedBy = by==="manual" ? "manual" : "auto";
+  return true;
+}
+/* 移回：分數從頭算（當新影片），免得下次開又因為舊分數被自動封存。 */
+function unarchivePost(post){
+  if(!post || !post.archivedAt) return false;
+  delete post.archivedAt; delete post.archivedBy; delete post.stats;
+  return true;
+}
+function archiveDeleteAt(post){ return post && post.archivedAt ? post.archivedAt + ARCHIVE.days*DAY : 0; }
+
+/* 該自動封存的。名額＝全部影片（含已封存）數 ×10% 無條件捨去：不到 10 支一支都不封；
+   已封存的也佔名額，所以不會每開一次又多封一成。分數一樣時看過次數多的排前面（較不會被封）。 */
+function autoArchiveCandidates(state, scores){
+  scores = scores || scoreAll(state);
+  var slots = Math.floor(state.posts.length * ARCHIVE.fraction + 1e-9);
+  if(slots<=0) return [];
+  var ranked = state.posts.slice().sort(function(a,b){
+    var sa = scores[a.id] ? scores[a.id].total : 0, sb = scores[b.id] ? scores[b.id].total : 0;
+    if(sa!==sb) return sa-sb;
+    var va = a.stats ? a.stats.v : 0, vb = b.stats ? b.stats.v : 0;
+    if(va!==vb) return va-vb;
+    return a.id<b.id ? -1 : a.id>b.id ? 1 : 0;
+  });
+  return ranked.slice(0, slots).filter(function(p){
+    return !p.archivedAt && p.stats && p.stats.v >= ARCHIVE.minViews;
+  }).map(function(p){ return p.id; });
+}
+
+/* 開 App 時做一次：先刪封存滿期的，再自動封存墊底的。回傳 {deleted:[id], archived:[id]} */
+function applyArchive(state, now){
+  now = now || Date.now();
+  var deleted = [];
+  state.posts = state.posts.filter(function(p){
+    if(p.archivedAt && now - p.archivedAt >= ARCHIVE.days*DAY){ deleted.push(p.id); return false; }
+    return true;
+  });
+  if(state.watching && deleted.indexOf(state.watching.id)!==-1) delete state.watching;
+  var archived = autoArchiveCandidates(state);
+  archived.forEach(function(id){ archivePost(findPost(state, id), "auto", now); });
+  return {deleted:deleted, archived:archived};
+}
+
+return {
+  ARCHIVE:ARCHIVE, archivePost:archivePost, unarchivePost:unarchivePost, archiveDeleteAt:archiveDeleteAt,
+  autoArchiveCandidates:autoArchiveCandidates, applyArchive:applyArchive,
+  REC:REC, viewPoints:viewPoints, recordView:recordView, foldWatching:foldWatching,
+  resetRecommend:resetRecommend, scoreAll:scoreAll, displayScore:displayScore,
+  feedBatch:feedBatch, homeStart:homeStart,
+  X_RE:X_RE, isHttpsUrl:isHttpsUrl, postUrl:postUrl, normTag:normTag, hasTag:hasTag,
+  extractPosts:extractPosts, newSinceCounts:newSinceCounts, findPost:findPost, ensureTag:ensureTag,
+  normalizeState:normalizeState, intakeText:intakeText, mergeBackup:mergeBackup,
+  shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia
+};
+})();
+if(typeof module!=="undefined" && module.exports) module.exports = XCore;
+
+</script>
+<script>
+/* X 分類 網頁版：沒有 Scriptable，資料存在這台手機的瀏覽器（localStorage），不上傳到任何地方。
+   新分享的連結從網址 #add=… 帶進來（桌面捷徑把待處理檔內容放進網址再打開），或在 App 裡從剪貼簿貼上。 */
+(function(){
+  "use strict";
+  var C = window.XCore;
+  var APP_VERSION = "V3 網頁版";
+  var KEY = "xclassify.data";
+  var PREV_KEY = "xclassify.data.prev";
+  var notices = [];
+  var store = null;
+  try{ store = window.localStorage; store.setItem("xclassify.test", "1"); store.removeItem("xclassify.test"); }
+  catch(e){ store = null; notices.push("這個瀏覽器不讓網頁存資料（可能是無痕模式），關掉後分類會不見。請用一般模式打開。"); }
+
+  function loadState(){
+    if(!store) return {posts:[], tags:[]};
+    var raw = store.getItem(KEY);
+    if(raw==null || raw==="") return {posts:[], tags:[]};
+    try{ return C.normalizeState(JSON.parse(raw)); }
+    catch(e){
+      var keep = "xclassify.broken." + Date.now();
+      try{ store.setItem(keep, raw); }catch(e2){}
+      notices.push("存的資料讀不到，原資料已另外留著；可以用「備份匯出／匯入」救回之前匯出的備份。");
+      return {posts:[], tags:[]};
+    }
+  }
+  function writeState(state){
+    if(!store) throw new Error("這個瀏覽器不讓網頁存資料");
+    var doc = {app:"x-video-tags", version:3, savedAt:Date.now(), posts:state.posts, tags:state.tags};
+    if(state.watching) doc.watching = state.watching;
+    var json = JSON.stringify(doc);
+    var old = store.getItem(KEY);
+    store.setItem(KEY, json);
+    if(old && !wroteOnce){ try{ store.setItem(PREV_KEY, old); }catch(e){} }
+    wroteOnce = true;
+  }
+  var wroteOnce = false;
+
+  function isStandalone(){
+    try{
+      if(window.navigator.standalone===true) return true;
+      if(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    }catch(e){}
+    return false;
+  }
+
+  /* 網址帶進來的連結：?text=…（原本桌面捷徑的寫法）或 #add=…；讀完就從網址拿掉，重新整理不會重複匯入 */
+  function decodePart(v){
+    try{ return decodeURIComponent(String(v).replace(/\+/g, " ")); }catch(e){ return String(v); }
+  }
+  function takeHashText(){
+    var parts = [];
+    var q = String(window.location.search || "").replace(/^\?/, "");
+    var keep = [];
+    if(q){
+      q.split("&").forEach(function(kv){
+        var i = kv.indexOf("=");
+        var k = i<0 ? kv : kv.slice(0, i);
+        if(k==="text") parts.push(decodePart(i<0 ? "" : kv.slice(i+1)));
+        else if(kv) keep.push(kv);
+      });
+    }
+    var m = /^#add=([\s\S]*)$/.exec(String(window.location.hash || ""));
+    if(m) parts.push(decodePart(m[1]));
+    if(!parts.length) return null;
+    try{ window.history.replaceState(null, "", window.location.pathname + (keep.length ? "?"+keep.join("&") : "")); }catch(e){}
+    return parts.join("\n");
+  }
+
+  var state = loadState();
+  var queue = [], added = 0;
+  var text = takeHashText();
+  if(text && text.trim()){
+    var r = C.intakeText(state, text, Date.now());
+    queue = r.queue; added = r.added.length;
+    if(!r.found) notices.push("帶進來的內容裡沒有 X 貼文連結。");
+  }
+  try{
+    C.foldWatching(state, Date.now());
+    var ar = C.applyArchive(state, Date.now());
+    if(ar.deleted.length) notices.push("封存滿 6 個月的 "+ar.deleted.length+" 支已刪除。");
+    if(ar.archived.length) notices.push("分數墊底的 "+ar.archived.length+" 支已移到封存，不會在主頁出現；在「封存」篩選裡可以移回。");
+  }catch(e){ notices.push("封存檢查失敗："+e); }
+  try{ writeState(state); }catch(e){ if(store) notices.push("儲存失敗："+e); }
+
+  window.__BOOT__ = {version:APP_VERSION, web:true, standalone:isStandalone(), state:state, queue:queue, added:added, pending:"ok", notices:notices};
+
+  function reply(fn, args){
+    setTimeout(function(){
+      var b = window.XBridge;
+      if(b && typeof b[fn]==="function") b[fn].apply(b, args);
+    }, 0);
+  }
+  function stamp(d){
+    var p = function(n){ return String(n).padStart(2, "0"); };
+    return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds());
+  }
+  /* 匯出：可以的話叫出分享面板（存到「檔案」），不行就下載 */
+  function exportBackup(st){
+    var name = "x-影片分類備份-"+stamp(new Date())+".json";
+    var doc = {app:"x-video-tags", version:3, exportedAt:new Date().toISOString(), posts:st.posts, tags:st.tags};
+    C.normalizeState(doc);
+    var json = JSON.stringify(doc, null, 2);
+    var nav = window.navigator;
+    try{
+      if(typeof File==="function" && nav.canShare && nav.share){
+        var file = new File([json], name, {type:"application/json"});
+        if(nav.canShare({files:[file]})){
+          nav.share({files:[file], title:name}).then(function(){ reply("onExport", [{ok:true, name:name, web:true}]); },
+            function(e){ if(e && e.name==="AbortError") reply("onExport", [{ok:false, cancelled:true}]); else download(); });
+          return;
+        }
+      }
+    }catch(e){}
+    download();
+    function download(){
+      try{
+        var blob = new Blob([json], {type:"application/json"});
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url; a.download = name; a.rel = "noopener";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 60000);
+        reply("onExport", [{ok:true, name:name, web:true, downloaded:true}]);
+      }catch(e){ reply("onExport", [{ok:false, error:String(e)}]); }
+    }
+  }
+
+  var PASTE_KEY = "xclassify.pasted";
+  window.__HOST__ = {
+    web:true,
+    /* 剪貼簿裡只取上次貼過之後新分享的；匯入成功後再呼叫 commit() 記下 */
+    pasteFilter:function(text){
+      var counts = {};
+      try{ counts = JSON.parse((store && store.getItem(PASTE_KEY)) || "{}") || {}; }catch(e){ counts = {}; }
+      var r = C.newSinceCounts(text, counts);
+      return {text:r.text, count:r.count, commit:function(){ try{ if(store) store.setItem(PASTE_KEY, JSON.stringify(r.counts)); }catch(e){} }};
+    },
+    handle:function(msg){
+      if(!msg || typeof msg!=="object") return;
+      if(msg.type==="save"){
+        try{ writeState(C.normalizeState(msg.state)); reply("onSaveResult", [{ok:true, seq:msg.seq}]); }
+        catch(e){ reply("onSaveResult", [{ok:false, error:String(e)}]); }
+      }else if(msg.type==="fx"){
+        reply("onFx", [String(msg.id||""), {ok:false, error:"網頁版沒有第二條抓取路"}]);
+      }else if(msg.type==="export"){
+        exportBackup(msg.state);
+      }else if(msg.type==="copy"){
+        var t = String(msg.text||"");
+        var done = function(){ reply("onCopied", []); };
+        try{ window.navigator.clipboard.writeText(t).then(done, done); }catch(e){ done(); }
+      }
+    }
+  };
+
+  /* 另一個分頁也開著並存了資料：這頁變成舊的，不再覆蓋 */
+  window.addEventListener("storage", function(e){
+    if(e.key===KEY && e.newValue && window.XBridge && window.XBridge.onStale) window.XBridge.onStale();
+  });
+})();
+
+</script>
+<script>
+(function(){
+"use strict";
+var C = window.XCore;
+var BOOT = window.__BOOT__ || {state:{posts:[],tags:[]}, queue:[], pending:"ok", notices:[]};
+var SCRIPT_NAME = BOOT.scriptName || "X分類";
+var RUN_URL = "scriptable:///run?scriptName=" + encodeURIComponent(SCRIPT_NAME);
+
+/* ---------- 和 Scriptable 腳本溝通 ----------
+   頁面把訊息放進 outbox，再用 xapp:// 網址提醒腳本來拿；腳本也會每 1.5 秒自己來拿一次。 */
+var outbox = [];
+var pingTimer = null;
+var pendingCallbacks = {fx:{}, pending:null, export:null, copy:null};
+var saveSeq = 0, lastSavedSeq = 0, stale = false;
+function ping(){
+  if(pingTimer) return;
+  pingTimer = setTimeout(function(){
+    pingTimer = null;
+    try{ window.location.href = "xapp://ping/" + Date.now(); }catch(e){}
+  }, 120);
+}
+var HOST = window.__HOST__ || null;
+var WEB = !!(HOST && BOOT.web);
+function send(msg){
+  if(HOST){ HOST.handle(msg); return; }
+  if(msg.type==="save"){
+    for(var i=0;i<outbox.length;i++){ if(outbox[i].type==="save"){ outbox[i] = msg; ping(); return; } }
+  }
+  outbox.push(msg);
+  ping();
+}
+window.XBridge = {
+  drain:function(){ var out = JSON.stringify(outbox); outbox = []; return out; },
+  onSaveResult:function(r){
+    if(r && r.ok){ if(r.seq>lastSavedSeq) lastSavedSeq = r.seq; }
+    else toast("儲存失敗："+((r&&r.error)||"未知原因"), 5000);
+  },
+  onStale:function(){
+    stale = true;
+    toast("這個畫面是舊的，改動不會存。請關掉，重點桌面「X 分類」。", 8000);
+  },
+  onFx:function(id, r){
+    var cb = pendingCallbacks.fx[id];
+    delete pendingCallbacks.fx[id];
+    if(cb) cb(r);
+  },
+  onPending:function(r){ var cb = pendingCallbacks.pending; pendingCallbacks.pending = null; if(cb) cb(r); },
+  onExport:function(r){ var cb = pendingCallbacks.export; pendingCallbacks.export = null; if(cb) cb(r); },
+  onCopied:function(){ var cb = pendingCallbacks.copy; pendingCallbacks.copy = null; if(cb) cb(); },
+  /* 測試用：看目前狀態 */
+  _state:function(){ return state; },
+  /* 關掉畫面時腳本會呼叫：把正在看的這支記下來再存 */
+  finish:function(){ endView(); if(saveTimer || !lastSavedSeq || saveSeq>lastSavedSeq) flushSave(); }
+};
+
+var state;
+try{ state = C.normalizeState(BOOT.state); }catch(e){ state = {posts:[], tags:[]}; }
+var bootFolded = state.watching ? C.foldWatching(state, Date.now()) : null;
+var FEED_BATCH = 12;
+var filter = "all";
+var view = "home";
+var homeOrder = C.homeStart(state, BOOT.queue || [], FEED_BATCH);
+var query = "";
+var armedDelete = null;
+var armedTagDelete = null;
+var armedReset = false;
+var ARCHIVED = " archived";   // 標籤名稱前後空白會被去掉，所以不會跟任何標籤撞名
+var embedObserver = null;
+var saveTimer = null;
+
+function save(){
+  if(stale) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 300);
+}
+function flushSave(){
+  clearTimeout(saveTimer); saveTimer = null;
+  saveSeq++;
+  send({type:"save", seq:saveSeq, state:{posts:state.posts, tags:state.tags, watching:state.watching}});
+}
+function findPost(id){ return C.findPost(state, id); }
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+var toastTimer = null;
+function toast(msg, ms){
+  var t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, ms || 2600);
+}
+
+/* ---------- 匯入 ---------- */
+function goHome(firstIds){
+  endView();
+  homeOrder = C.homeStart(state, firstIds || [], FEED_BATCH);
+  view = "home";
+  render();
+  document.getElementById("feed").scrollTop = 0;
+}
+function playPost(id){ if(findPost(id)) goHome([id]); }
+function switchView(next){
+  view = next;
+  if(next!=="home") unloadAllEmbeds();
+  applyView();
+  if(next==="classify"){ renderFilters(); renderClassifyList(); renderTagMgmt(); renderNotices(); }
+  else reviveVisible();
+}
+function applyView(){
+  document.getElementById("view-home").hidden = view!=="home";
+  document.getElementById("view-classify").hidden = view!=="classify";
+  document.getElementById("tab-home").classList.toggle("on", view==="home");
+  document.getElementById("tab-classify").classList.toggle("on", view==="classify");
+  document.querySelector("nav.bottom").hidden = view==="home";
+}
+function handleIntake(text, options){
+  options = options || {};
+  var r = C.intakeText(state, text, Date.now());
+  if(!r.found){ toast(options.emptyMessage || "沒有找到 X 貼文連結"); return null; }
+  if(r.changed) save();
+  if(r.queue.length){
+    goHome(r.queue);
+    prefetchMedia(r.queue);
+    toast("新增 "+r.added.length+" 支，先播新的");
+  }else{
+    var first = C.extractPosts(text)[0];
+    if(first && findPost(first.id)) playPost(first.id);
+    toast("這支已經分類過了，在影片下方改標籤");
+  }
+  return r;
+}
+
+/* ---------- 標籤 ---------- */
+function ensureTag(name){ return C.ensureTag(state, name); }
+function sortedTags(){
+  state.posts.forEach(function(p){ (p.tags||[]).forEach(function(n){ ensureTag(n); }); });
+  return state.tags.slice().sort(function(a,b){
+    return (b.lastUsed||0)-(a.lastUsed||0) || a.name.localeCompare(b.name,"zh-Hant");
+  });
+}
+function activePosts(){ return state.posts.filter(function(p){ return !p.archivedAt; }); }
+function archivedCount(){ return state.posts.length - activePosts().length; }
+function tagCount(name){
+  var n=0;
+  activePosts().forEach(function(p){ if(C.hasTag(p,name)) n++; });
+  return n;
+}
+function untaggedCount(){
+  return activePosts().filter(function(p){return !(p.tags&&p.tags.length);}).length;
+}
+function refreshPostMeta(sec, post){
+  var badge = sec.querySelector(".pending-badge");
+  if(badge) badge.hidden = !!(post.tags && post.tags.length);
+}
+function toggleTag(sec, post, name, btn){
+  var idx = -1;
+  (post.tags||[]).forEach(function(t,i){ if(t.toLowerCase()===name.toLowerCase()) idx=i; });
+  if(idx>=0){ post.tags.splice(idx,1); }
+  else{
+    post.tags = post.tags || [];
+    post.tags.push(name);
+    var t = ensureTag(name); if(t) t.lastUsed = Date.now();
+    markStrong(sec, "tag");
+  }
+  save();
+  var on = idx<0;
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-pressed", on);
+  refreshPostMeta(sec, post);
+  renderFilters();
+}
+function addTagToPost(sec, post, rawName){
+  var name = C.normTag(rawName);
+  if(!name){ toast("先輸入分類名稱"); return false; }
+  var t = ensureTag(name);
+  if(!C.hasTag(post, t.name)){ post.tags = post.tags || []; post.tags.push(t.name); }
+  t.lastUsed = Date.now();
+  markStrong(sec, "tag");
+  save();
+  var row = sec.querySelector(".tagrow");
+  row.innerHTML = tagRowHTML(post);
+  bindTagRow(sec, post);
+  sec.dataset.tagsig = tagSig(post);
+  refreshPostMeta(sec, post);
+  renderFilters();
+  return true;
+}
+function tagRowHTML(post){
+  var tags = sortedTags();
+  var html = tags.map(function(t){
+    var on = C.hasTag(post, t.name);
+    return '<button type="button" class="tagchip'+(on?" on":"")+'" data-tag="'+esc(t.name)+'" aria-pressed="'+on+'">#'+esc(t.name)+'</button>';
+  }).join("");
+  html += '<button type="button" class="tagchip add" data-act="add-tag" aria-label="新增分類">＋</button>';
+  return html;
+}
+function bindTagRow(sec, post){
+  Array.prototype.forEach.call(sec.querySelectorAll(".tagchip[data-tag]"), function(btn){
+    btn.addEventListener("click", function(){ toggleTag(sec, post, btn.getAttribute("data-tag"), btn); });
+  });
+  var addBtn = sec.querySelector('[data-act="add-tag"]');
+  var row = sec.querySelector(".newtag-row");
+  var input = sec.querySelector(".newtag-row input");
+  addBtn.addEventListener("click", function(){
+    row.hidden = !row.hidden;
+    if(!row.hidden) input.focus();
+  });
+  function submit(){ if(addTagToPost(sec, post, input.value)){ input.value=""; row.hidden=true; } }
+  var sub = sec.querySelector('[data-act="submit-tag"]');
+  if(!sub.dataset.bound){
+    sub.dataset.bound = "1";
+    sub.addEventListener("click", submit);
+    input.addEventListener("keydown", function(e){ if(e.key==="Enter"){ e.preventDefault(); submit(); } });
+  }
+}
+
+/* ---------- 面板 ---------- */
+function openSheet(id){ document.getElementById(id).classList.add("open"); }
+function closeSheet(id){ document.getElementById(id).classList.remove("open"); }
+Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function(btn){
+  btn.addEventListener("click", function(){ closeSheet(btn.getAttribute("data-close")); });
+});
+["paste-scrim","setup-scrim","backup-scrim","diag-scrim"].forEach(function(id){
+  document.getElementById(id).addEventListener("click", function(e){ if(e.target===this) closeSheet(id); });
+});
+document.getElementById("tab-home").addEventListener("click", function(){ switchView("home"); });
+document.getElementById("tab-classify").addEventListener("click", function(){ switchView("classify"); });
+document.getElementById("to-classify").addEventListener("click", function(){ switchView("classify"); });
+document.getElementById("pending-summary").addEventListener("click", function(){ filter="untagged"; renderFilters(); renderClassifyList(); });
+document.getElementById("btn-paste").addEventListener("click", function(){ openSheet("paste-scrim"); });
+document.getElementById("btn-do-paste").addEventListener("click", function(){
+  var text = document.getElementById("paste-text").value;
+  if(handleIntake(text)){ document.getElementById("paste-text").value = ""; closeSheet("paste-scrim"); }
+});
+document.getElementById("btn-reread").addEventListener("click", function(){
+  pendingCallbacks.pending = function(r){
+    if(!r || !r.ok){
+      toast(r && r.reason==="no-bookmark" ? "還沒設定讀取位置，看「設定說明」" : "讀不到待處理檔", 4000);
+      return;
+    }
+    if(!String(r.text||"").trim()){ toast("待處理檔是空的"); return; }
+    var res = handleIntake(r.text, {emptyMessage:"待處理檔裡沒有 X 貼文連結"});
+    if(res){ flushSave(); send({type:"pending-done", text:r.text}); }
+  };
+  send({type:"pending"});
+});
+document.getElementById("btn-reset-rec").addEventListener("click", function(){
+  var btn = this;
+  if(armedReset){
+    armedReset = false;
+    endView();
+    C.resetRecommend(state);
+    save(); renderClassifyList();
+    btn.textContent = "重置推薦"; btn.classList.remove("armed");
+    toast("推薦已重置：分數和觀看紀錄清空，標籤沒動");
+  }else{
+    armedReset = true;
+    btn.textContent = "再點一次確定（標籤不會動）";
+    btn.classList.add("armed");
+    setTimeout(function(){ if(armedReset){ armedReset = false; btn.textContent = "重置推薦"; btn.classList.remove("armed"); } }, 3500);
+  }
+});
+document.getElementById("btn-setup").addEventListener("click", function(){
+  document.getElementById("web-url").textContent = WEB_URL;
+  document.getElementById("run-url").textContent = RUN_URL;
+  document.getElementById("script-name-b").textContent = SCRIPT_NAME;
+  document.getElementById("version-line").textContent = "目前版本："+(BOOT.version||"V1");
+  openSheet("setup-scrim");
+});
+var WEB_URL = String(window.location.origin||"") + String(window.location.pathname||"");
+document.getElementById("btn-copy-web-url").addEventListener("click", function(){
+  pendingCallbacks.copy = function(){ toast("已複製"); };
+  send({type:"copy", text:WEB_URL});
+});
+/* 剪貼簿貼上：網頁版主畫面 App 的匯入方式（分享捷徑會把待處理的連結複製到剪貼簿） */
+function pasteFromClipboard(){
+  var cb = window.navigator.clipboard;
+  if(!cb || !cb.readText){ openSheet("paste-scrim"); return; }
+  cb.readText().then(function(text){
+    document.getElementById("clip-pill").hidden = true;
+    if(!String(text||"").trim()){ toast("剪貼簿是空的"); return; }
+    var f = HOST && HOST.pasteFilter ? HOST.pasteFilter(text) : null;
+    if(f && !f.count){ toast(C.extractPosts(text).length ? "沒有新分享的影片" : "剪貼簿裡沒有 X 貼文連結"); return; }
+    var res = handleIntake(f ? f.text : text, {emptyMessage:"剪貼簿裡沒有 X 貼文連結"});
+    if(res && f) f.commit();
+    if(res && view!=="home") switchView("home");
+  }, function(){ openSheet("paste-scrim"); });
+}
+document.getElementById("btn-clip").addEventListener("click", pasteFromClipboard);
+document.getElementById("clip-pill").addEventListener("click", pasteFromClipboard);
+var clipPillTimer = null;
+function offerClipboard(){
+  if(!WEB || !BOOT.standalone || view!=="home") return;
+  var pill = document.getElementById("clip-pill");
+  pill.hidden = false;
+  clearTimeout(clipPillTimer);
+  clipPillTimer = setTimeout(function(){ pill.hidden = true; }, 8000);
+}
+document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="visible") offerClipboard(); });
+if(WEB){
+  document.getElementById("btn-reread").hidden = true;
+  document.getElementById("btn-clip").hidden = false;
+  document.getElementById("setup-web").hidden = false;
+  document.getElementById("setup-scriptable").hidden = true;
+  document.getElementById("backup-where-web").hidden = false;
+  document.getElementById("backup-where").hidden = true;
+  setTimeout(offerClipboard, 0);
+}
+document.getElementById("btn-copy-url").addEventListener("click", function(){
+  pendingCallbacks.copy = function(){ toast("已複製"); };
+  send({type:"copy", text:RUN_URL});
+});
+
+/* ---------- 備份 ---------- */
+document.getElementById("btn-backup").addEventListener("click", function(){
+  document.getElementById("backup-count").textContent =
+    "目前 "+state.posts.length+" 支、"+sortedTags().length+" 個分類、待分類 "+untaggedCount()+" 支。";
+  openSheet("backup-scrim");
+});
+document.getElementById("btn-export").addEventListener("click", function(){
+  pendingCallbacks.export = function(r){
+    if(r && r.ok && r.web) toast("已匯出 "+r.name, 6000);
+    else if(r && r.cancelled) toast("沒有匯出");
+    else if(r && r.ok) toast("已存到 iCloud 雲碟 › Scriptable › "+r.folder+" › "+r.name, 6000);
+    else toast("匯出失敗："+((r&&r.error)||"未知原因"), 5000);
+  };
+  send({type:"export", state:{posts:state.posts, tags:state.tags}});
+});
+document.getElementById("btn-import").addEventListener("click", function(){ document.getElementById("import-file").click(); });
+function importBackupText(text){
+  var data;
+  try{ data = JSON.parse(String(text)); }catch(e){ toast("匯入失敗：不是有效的備份檔"); return null; }
+  var r;
+  try{ r = C.mergeBackup(state, data); }catch(e){ toast("匯入失敗：不是有效的備份檔"); return null; }
+  save(); endView(); homeOrder = C.homeStart(state, [], FEED_BATCH); render(); closeSheet("backup-scrim");
+  toast("匯入完成：新增 "+r.added+" 支、合併 "+r.merged+" 支");
+  return r;
+}
+window.XBridge._importBackupText = importBackupText;
+document.getElementById("import-file").addEventListener("change", function(){
+  var file = this.files && this.files[0];
+  this.value = "";
+  if(!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){ importBackupText(reader.result); };
+  reader.onerror = function(){ toast("讀不到這個檔案"); };
+  reader.readAsText(file);
+});
+
+/* ---------- 畫面 ---------- */
+function renderNotices(){
+  var wrap = document.getElementById("notices");
+  var list = (BOOT.notices||[]).slice();
+  if(BOOT.pending==="no-bookmark") list.push("還沒設定讀取待處理檔的位置，新分享的影片進不來。點下面「設定說明」照做一次就好。");
+  if(BOOT.pending==="unreadable") list.push("待處理檔還在從 iCloud 下載，這次沒讀到。等一下點「再讀一次待處理檔」。");
+  wrap.innerHTML = list.map(function(n){ return '<div class="notice">'+esc(n)+'</div>'; }).join("");
+}
+function renderFilters(){
+  var wrap = document.getElementById("filters");
+  var un = untaggedCount();
+  var html = '<button type="button" class="chip'+(filter==="all"?" on":"")+'" data-filter="all">全部<span class="n">'+activePosts().length+'</span></button>';
+  html += '<button type="button" class="chip untagged'+(filter==="untagged"?" on":"")+'" data-filter="untagged">待分類<span class="n">'+un+'</span></button>';
+  sortedTags().forEach(function(t){
+    html += '<button type="button" class="chip'+(filter===t.name?" on":"")+'" data-filter="'+esc(t.name)+'">#'+esc(t.name)+'<span class="n">'+tagCount(t.name)+'</span></button>';
+  });
+  html += '<button type="button" class="chip'+(filter===ARCHIVED?" on":"")+'" data-filter="'+ARCHIVED+'">封存<span class="n">'+archivedCount()+'</span></button>';
+  wrap.innerHTML = html;
+  Array.prototype.forEach.call(wrap.querySelectorAll(".chip"), function(btn){
+    btn.addEventListener("click", function(){ filter = btn.getAttribute("data-filter"); renderFilters(); renderClassifyList(); });
+  });
+  var badge = document.getElementById("un-badge");
+  badge.hidden = un===0;
+  badge.textContent = un;
+  document.getElementById("counts").innerHTML = "待分類 <b>"+un+"</b> · 共 "+activePosts().length+" 支";
+  document.getElementById("pending-num").textContent = un;
+  if(view==="classify") renderClassifyList();
+}
+function visiblePosts(){
+  var q = query.trim().toLowerCase().replace(/^#/,"");
+  return state.posts.filter(function(p){
+    if(filter===ARCHIVED) { if(!p.archivedAt) return false; }
+    else if(p.archivedAt) return false;
+    if(filter==="untagged" && p.tags && p.tags.length) return false;
+    if(filter!=="all" && filter!=="untagged" && filter!==ARCHIVED && !C.hasTag(p, filter)) return false;
+    if(q){
+      var hay = ((p.author||"")+" "+p.id+" "+(p.tags||[]).join(" ")).toLowerCase();
+      if(hay.indexOf(q)===-1) return false;
+    }
+    return true;
+  });
+}
+function fmtDate(ts){
+  if(!ts) return "";
+  var d = new Date(ts);
+  return d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate();
+}
+function render(){
+  renderFilters();
+  renderHome();
+  renderClassifyList();
+  renderTagMgmt();
+  renderNotices();
+  applyView();
+}
+function tagSig(post){ return (post.tags||[]).join("\u0001")+"\u0002"+state.tags.length; }
+function sectionHTML(p){
+  return '<section class="post" data-id="'+esc(p.id)+'">'+
+    '<div class="embed-wrap" data-embed="'+esc(p.id)+'">'+embedPlaceholder(p)+'</div>'+
+    '<div class="ov">'+
+    '<div class="newtag-row" hidden><input type="text" placeholder="新增分類，例：鍬形蟲" aria-label="新增分類" enterkeyhint="done">'+
+    '<button class="btn primary" type="button" data-act="submit-tag">新增</button></div>'+
+    '<div class="ov-row"><div class="tagrow" aria-label="分類標籤">'+tagRowHTML(p)+'</div>'+
+    '<a class="open-x" href="'+esc(p.url)+'" target="_blank" rel="noopener">開啟 X</a></div>'+
+    '</div></section>';
+}
+function mountSections(feed, ids){
+  var holder = document.createElement("div");
+  holder.innerHTML = ids.map(findPost).filter(Boolean).map(sectionHTML).join("");
+  var added = Array.prototype.slice.call(holder.children);
+  added.forEach(function(sec){
+    feed.appendChild(sec);
+    var post = findPost(sec.getAttribute("data-id"));
+    if(!post) return;
+    bindTagRow(sec, post);
+    sec.dataset.tagsig = tagSig(post);
+    bindLongPress(sec, post);
+    var openX = sec.querySelector(".open-x");
+    if(openX) openX.addEventListener("click", function(){ markStrong(sec, "open"); });
+    var w = sec.querySelector("[data-embed]");
+    if(embedObserver && w) embedObserver.observe(w);
+  });
+  return added;
+}
+/* 長按影片 0.7 秒：看這支的播放狀況 */
+function bindLongPress(sec, post){
+  var wrap = sec.querySelector("[data-embed]");
+  var timer = null, sx = 0, sy = 0;
+  function cancel(){ clearTimeout(timer); timer = null; }
+  wrap.addEventListener("touchstart", function(e){
+    var t = e.touches && e.touches[0];
+    sx = t ? t.clientX : 0; sy = t ? t.clientY : 0;
+    cancel();
+    timer = setTimeout(function(){ timer = null; openDiag(post.id, wrap); }, 700);
+  }, {passive:true});
+  wrap.addEventListener("touchmove", function(e){
+    var t = e.touches && e.touches[0];
+    if(!t || Math.abs(t.clientX-sx) > 10 || Math.abs(t.clientY-sy) > 10) cancel();
+  }, {passive:true});
+  wrap.addEventListener("touchend", cancel);
+  wrap.addEventListener("touchcancel", cancel);
+  wrap.addEventListener("contextmenu", function(e){ e.preventDefault(); openDiag(post.id, wrap); });
+}
+document.getElementById("feed").addEventListener("click", function(e){
+  var b = e.target && e.target.closest ? e.target.closest('[data-act="diag-open"]') : null;
+  if(!b) return;
+  var wrap = b.closest("[data-embed]");
+  if(wrap) openDiag(wrap.getAttribute("data-embed"), wrap);
+});
+function appendMore(){
+  var feed = document.getElementById("feed");
+  if(!state.posts.length || !feed.querySelector(".post")) return;
+  var ids = C.feedBatch(state, homeOrder, FEED_BATCH).map(function(x){ return x.id; });
+  homeOrder = homeOrder.concat(ids);
+  mountSections(feed, ids);
+}
+function renderHome(){
+  var feed = document.getElementById("feed");
+  endView();
+  loadedWraps = [];
+  if(embedObserver){ embedObserver.disconnect(); embedObserver=null; }
+  if(!state.posts.length){
+    feed.innerHTML =
+      '<div class="empty"><div class="big">𝕏</div>'+
+      '<h1>分享存起來<br>點桌面圖示直接看</h1>'+
+      '<ol class="flow two-steps"><li>在 X 按「<b>分享</b>」→ 捷徑「<b>X</b>」，看到通知後留在 X 繼續滑</li>'+
+      '<li>點桌面「<b>X 分類</b>」，直接看影片，影片下方點標籤分類</li></ol>'+
+      (BOOT.pending==="no-bookmark" ? '<p>還沒設定讀取待處理檔的位置。</p><div class="row"><button class="btn primary" id="empty-setup" type="button">看設定說明</button></div>' : '')+
+      '</div>';
+    var es = document.getElementById("empty-setup");
+    if(es) es.addEventListener("click", function(){ document.getElementById("btn-setup").click(); });
+    return;
+  }
+  homeOrder = homeOrder.filter(function(id){return !!findPost(id);});
+  if(!activePosts().length && !homeOrder.length){
+    feed.innerHTML = '<div class="empty"><div class="big">𝕏</div><h1>影片都在封存裡</h1>'+
+      '<p>到「分類」頁點「封存」篩選，可以把想看的移回來。</p></div>';
+    return;
+  }
+  if(homeOrder.length < FEED_BATCH) homeOrder = homeOrder.concat(C.feedBatch(state, homeOrder, FEED_BATCH).map(function(x){ return x.id; }));
+  feed.innerHTML = "";
+  if("IntersectionObserver" in window){
+    embedObserver = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.intersectionRatio >= 0.5) injectEmbed(en.target);
+        else if(en.intersectionRatio < 0.25) unloadEmbed(en.target);
+      });
+    }, {root:feed, threshold:[0,0.25,0.5]});
+  }
+  mountSections(feed, homeOrder);
+  if(!embedObserver){
+    var first = feed.querySelector("[data-embed]");
+    if(first) injectEmbed(first);
+  }
+}
+/* 快滑到底時再接下一批推薦，主頁一直滑得下去 */
+document.getElementById("feed").addEventListener("scroll", function(){
+  var feed = this;
+  if(feed.scrollTop + feed.clientHeight*3 >= feed.scrollHeight) appendMore();
+}, {passive:true});
+
+/* ---------- 觀看紀錄：每支停留多久、看完沒、有沒有開聲音／加標籤／點開原貼文 ---------- */
+var current = null;
+var MAX_DWELL = 600;
+function hasContent(wrap){ return !!wrap.querySelector("video.native-video, img.post-photo, iframe.embed-frame"); }
+function beginView(wrap){
+  if(current && current.wrap===wrap) return;
+  endView();
+  current = {wrap:wrap, id:wrap.getAttribute("data-embed"), start:Date.now(),
+    shownAt:hasContent(wrap)?Date.now():0, played:0, lastT:null, loops:0, sound:false, tag:false, open:false};
+  var sec = wrap.closest ? wrap.closest(".post") : null;
+  var post = findPost(current.id);
+  if(sec && post && sec.dataset.tagsig!==tagSig(post) && sec.querySelector(".newtag-row").hidden){
+    sec.querySelector(".tagrow").innerHTML = tagRowHTML(post);
+    bindTagRow(sec, post);
+    sec.dataset.tagsig = tagSig(post);
+    refreshPostMeta(sec, post);
+  }
+}
+function markShown(wrap){ if(current && current.wrap===wrap && !current.shownAt) current.shownAt = Date.now(); }
+function markStrong(sec, kind){
+  var wrap = sec && sec.querySelector ? sec.querySelector("[data-embed]") : null;
+  if(!wrap) return;
+  if(!current || current.wrap!==wrap) beginView(wrap);
+  current[kind] = true;
+}
+function viewEvent(c, now){
+  var post = findPost(c.id);
+  if(!post) return null;
+  var strong = c.sound || c.tag || c.open;
+  if(!c.shownAt && !strong) return null;
+  var video = c.wrap.querySelector("video.native-video");
+  var photo = c.wrap.querySelector("img.post-photo");
+  var dwell = c.shownAt ? Math.min(MAX_DWELL, Math.max(0, (now - c.shownAt)/1000)) : 0;
+  return {id:c.id, t:c.start, secs:(video && c.played>0) ? Math.min(MAX_DWELL, c.played) : dwell,
+    duration:post.duration||0, loops:c.loops, kind:photo?"still":"video",
+    sound:c.sound, tag:c.tag, open:c.open};
+}
+function endView(){
+  if(!current) return;
+  var c = current;
+  current = null;
+  var hadWatching = !!state.watching;
+  delete state.watching;
+  var ev = viewEvent(c, Date.now());
+  var pts = ev ? C.recordView(findPost(c.id), ev, c.start) : null;
+  if(pts!==null || hadWatching) save();
+}
+/* 每 4 秒記一下正在看的這支，畫面被直接關掉時下次開啟還補得回來 */
+setInterval(function(){
+  if(!current || stale) return;
+  var ev = viewEvent(current, Date.now());
+  if(!ev || ev.secs < C.REC.passSecs) return;
+  state.watching = ev;
+  save();
+}, 4000);
+document.addEventListener("visibilitychange", function(){ if(document.hidden){ endView(); flushSave(); } });
+window.addEventListener("pagehide", function(){ endView(); flushSave(); });
+
+function reviveVisible(){
+  var feed = document.getElementById("feed");
+  var idx = Math.round(feed.scrollTop / Math.max(1, feed.clientHeight));
+  var wraps = feed.querySelectorAll("[data-embed]");
+  if(wraps[idx]) injectEmbed(wraps[idx]);
+}
+function renderClassifyList(){
+  var wrap = document.getElementById("classify-list");
+  var scores = C.scoreAll(state);
+  var title = document.getElementById("list-title");
+  var posts = visiblePosts();
+  title.textContent = filter==="untagged" ? "待分類清單（"+posts.length+" 支）"
+    : filter==="all" ? "全部清單（"+posts.length+" 支）"
+    : filter===ARCHIVED ? "封存（"+posts.length+" 支，封存滿 6 個月自動刪除）"
+    : "#"+filter+"（"+posts.length+" 支）";
+  if(!posts.length){
+    wrap.innerHTML = '<div class="no-result">'+(state.posts.length
+      ? "這個篩選下沒有影片，換個分類或清除搜尋。"
+      : "還沒有影片。在 X 分享存起來，點桌面「X 分類」帶進來。")+'</div>';
+    return;
+  }
+  wrap.innerHTML = posts.map(function(p){
+    var tags = (p.tags&&p.tags.length)
+      ? p.tags.map(function(t){return '<span class="tagpill">#'+esc(t)+'</span>';}).join("")
+      : '<span class="tagpill none">待分類</span>';
+    return '<div class="list-item" data-id="'+esc(p.id)+'">'+
+      '<button class="list-main" type="button" data-act="play">'+
+      '<span class="who">'+(p.author?("@"+esc(p.author)):"X 貼文")+'</span>'+
+      '<div class="meta">'+fmtDate(p.addedAt)+' · 點此回主頁播這支</div>'+
+      '<div class="score-line">推薦分數 '+C.displayScore(scores[p.id]?scores[p.id].total:0)+
+        ((p.stats&&p.stats.v)?'（看過 '+p.stats.v+' 次）':'（還沒看過）')+'</div>'+
+      (p.archivedAt ? '<div class="score-line">'+(p.archivedBy==="manual"?"手動封存":"分數墊底自動封存")+'於 '+fmtDate(p.archivedAt)+'，'+fmtDate(C.archiveDeleteAt(p))+' 刪除</div>' : '')+
+      '<div class="ltags">'+tags+'</div></button>'+
+      '<div class="item-btns"><button class="arc-btn" type="button" data-act="arc">'+(p.archivedAt?"移回":"封存")+'</button>'+
+      '<button class="del-btn" type="button" data-act="del">刪除</button></div></div>';
+  }).join("");
+  Array.prototype.forEach.call(wrap.querySelectorAll(".list-item"), function(item){
+    var id = item.getAttribute("data-id");
+    item.querySelector('[data-act="play"]').addEventListener("click", function(){ playPost(id); });
+    item.querySelector('[data-act="arc"]').addEventListener("click", function(){
+      var post = findPost(id);
+      if(!post) return;
+      if(post.archivedAt){ C.unarchivePost(post); toast("已移回，分數從頭算"); }
+      else{
+        if(current && current.id===id) endView();
+        C.archivePost(post, "manual", Date.now());
+        homeOrder = homeOrder.filter(function(x){return x!==id;});
+        toast("已封存，6 個月後刪除");
+      }
+      save(); render();
+    });
+    var delBtn = item.querySelector('[data-act="del"]');
+    delBtn.addEventListener("click", function(){
+      if(armedDelete===id){
+        state.posts = state.posts.filter(function(p){return p.id!==id;});
+        homeOrder = homeOrder.filter(function(x){return x!==id;});
+        armedDelete = null; save(); render(); toast("已刪除");
+      }else{
+        armedDelete = id;
+        delBtn.textContent = "確定？";
+        delBtn.classList.add("armed");
+        setTimeout(function(){
+          if(armedDelete===id){ armedDelete=null; delBtn.textContent="刪除"; delBtn.classList.remove("armed"); }
+        }, 3500);
+      }
+    });
+  });
+}
+function renderTagMgmt(){
+  var wrap = document.getElementById("tag-mgmt");
+  var tags = sortedTags();
+  if(!tags.length){
+    wrap.innerHTML = '<p class="setup-note">還沒有標籤，在主頁影片下方點「＋ 新增」建立。</p>';
+    return;
+  }
+  wrap.innerHTML = tags.map(function(t){
+    return '<div class="tagmgmt-row" data-tag="'+esc(t.name)+'">'+
+      '<input type="text" value="'+esc(t.name)+'" aria-label="標籤名稱">'+
+      '<span class="cnt">'+tagCount(t.name)+' 支</span>'+
+      '<button class="btn" type="button" data-act="rename">改名</button>'+
+      '<button class="btn danger" type="button" data-act="deltag">刪除</button></div>';
+  }).join("");
+  Array.prototype.forEach.call(wrap.querySelectorAll(".tagmgmt-row"), function(row){
+    var oldName = row.getAttribute("data-tag");
+    row.querySelector('[data-act="rename"]').addEventListener("click", function(){
+      var name = C.normTag(row.querySelector("input").value);
+      if(!name){ toast("標籤名稱不能空白"); return; }
+      if(name.toLowerCase()!==oldName.toLowerCase() &&
+         state.tags.some(function(t){return t.name.toLowerCase()===name.toLowerCase();})){
+        toast("已經有這個標籤了"); return;
+      }
+      state.tags.forEach(function(t){ if(t.name===oldName) t.name=name; });
+      state.posts.forEach(function(p){ p.tags = (p.tags||[]).map(function(x){return x===oldName?name:x;}); });
+      if(filter===oldName) filter = name;
+      save(); render(); toast("已改名為 #"+name);
+    });
+    var delBtn = row.querySelector('[data-act="deltag"]');
+    delBtn.addEventListener("click", function(){
+      if(armedTagDelete===oldName){
+        state.tags = state.tags.filter(function(t){return t.name!==oldName;});
+        state.posts.forEach(function(p){ p.tags = (p.tags||[]).filter(function(x){return x!==oldName;}); });
+        if(filter===oldName) filter = "all";
+        armedTagDelete = null; save(); render(); toast("已刪除標籤 #"+oldName);
+      }else{
+        armedTagDelete = oldName;
+        delBtn.textContent = "確定？";
+        delBtn.classList.add("armed");
+        setTimeout(function(){
+          if(armedTagDelete===oldName){ armedTagDelete=null; delBtn.textContent="刪除"; delBtn.classList.remove("armed"); }
+        }, 3500);
+      }
+    });
+  });
+}
+function embedPlaceholder(post, msg){
+  var d = diag[post.id];
+  var last = d && d.last ? '<div class="diag-last">'+esc(d.last)+'</div>' : '';
+  return '<div class="embed-fallback"><div class="big">𝕏</div>'+esc(msg||"影片載入中…")+last+'<br>'+
+    '<a href="'+esc(post.url)+'" target="_blank" rel="noopener">在 X 開啟這支</a>'+
+    (d && d.last ? '<button class="diag-open" type="button" data-act="diag-open">看原因</button>' : '')+'</div>';
+}
+
+/* ---------- 播放狀況：每一步成功或失敗、原因是什麼，點「狀況」就看得到，截一張圖就能判斷 ---------- */
+var diag = {};
+function dg(id, key, text){
+  var d = diag[id] || (diag[id] = {});
+  d[key] = text;
+  d.last = text;
+  if(document.getElementById("diag-scrim").classList.contains("open") && diagOpenId===id) renderDiag();
+}
+function errText(e){ return String((e && (e.message || e)) || "不明").slice(0, 160); }
+function hostOf(u){ var m = /^https:\/\/([^\/?#]+)/.exec(u||""); return m ? m[1] : ""; }
+var diagOpenId = null, diagOpenWrap = null;
+var MEDIA_ERR = {1:"中途被停止", 2:"網路錯誤（連不到或被拒絕）", 3:"解碼失敗（檔案格式這台播不了）", 4:"網址或格式不被接受"};
+function renderDiag(){
+  var id = diagOpenId, post = findPost(id), d = diag[id] || {};
+  var lines = [
+    "版本 "+(BOOT.version||"")+" · 貼文 "+id+(post&&post.author?" · @"+post.author:""),
+    "1. 頁面直接抓影片資料："+(d.fxDirect||"還沒試"),
+    "2. 改由腳本代抓："+(WEB ? "網頁版沒有這一步" : (d.fxScript||"還沒試（第 1 步成功就不用）")),
+    "3. 影片檔："+(post&&post.videoUrl ? hostOf(post.videoUrl)+"（mp4）" : post&&post.photoUrl ? "這支是圖片" : "沒有"),
+    "4. 播放器："+(d.video||"還沒建立"),
+    "5. X 播放器（備援）："+(d.iframe||"沒用到"),
+    "畫面內播放："+(inlineBlocked?"這裡只能全螢幕":"沒被擋"),
+    "時間 "+new Date().toLocaleString()
+  ];
+  document.getElementById("diag-text").textContent = lines.join("\n");
+}
+function openDiag(id, wrap){
+  diagOpenId = id; diagOpenWrap = wrap;
+  renderDiag();
+  openSheet("diag-scrim");
+}
+document.getElementById("btn-diag-copy").addEventListener("click", function(){
+  pendingCallbacks.copy = function(){ toast("已複製，可以直接貼給我"); };
+  send({type:"copy", text:document.getElementById("diag-text").textContent});
+});
+document.getElementById("btn-diag-retry").addEventListener("click", function(){
+  var post = findPost(diagOpenId);
+  if(!post) return;
+  delete post.videoUrl; delete post.posterUrl; delete post.photoUrl;
+  delete mediaFailAt[post.id]; delete videoTries[post.id];
+  diag[post.id] = {};
+  closeSheet("diag-scrim");
+  var w = diagOpenWrap;
+  if(w && document.body.contains(w)){ w.innerHTML = embedPlaceholder(post, "重新抓影片中…"); delete w.dataset.loading; injectEmbed(w); }
+});
+
+/* ---------- 影片：fxtwitter 取 mp4 → 原生播放器；取不到 → X 官方嵌入；再不行 → 原貼文連結 ---------- */
+var soundOn = false;
+var inlineBlocked = false;
+var mediaPromises = {};
+var mediaFailAt = {};
+var videoTries = {};
+
+function fetchFxDirect(id){
+  return new Promise(function(resolve, reject){
+    var done = false;
+    var timer = setTimeout(function(){ if(!done){ done = true; reject(new Error("timeout")); } }, 9000);
+    fetch("https://api.fxtwitter.com/status/"+encodeURIComponent(id))
+      .then(function(res){ if(!res.ok) throw new Error("fx "+res.status); return res.json(); })
+      .then(function(d){ if(!done){ done = true; clearTimeout(timer); resolve(d); } },
+            function(e){ if(!done){ done = true; clearTimeout(timer); reject(e); } });
+  });
+}
+function fetchFxViaScript(id){
+  return new Promise(function(resolve, reject){
+    var timer = setTimeout(function(){ delete pendingCallbacks.fx[id]; reject(new Error("bridge timeout")); }, 15000);
+    pendingCallbacks.fx[id] = function(r){
+      clearTimeout(timer);
+      if(r && r.ok) resolve(r.data); else reject(new Error((r&&r.error)||"bridge fail"));
+    };
+    send({type:"fx", id:id});
+  });
+}
+function applyMedia(post, data){
+  var m = C.parseFxMedia(data);
+  if(!m) throw new Error("no media");
+  if(m.videoUrl) post.videoUrl = m.videoUrl;
+  if(m.posterUrl) post.posterUrl = m.posterUrl;
+  if(m.photoUrl) post.photoUrl = m.photoUrl;
+  if(m.duration && !post.duration) post.duration = m.duration;
+  if(!post.author && m.author){ post.author = m.author; post.url = C.postUrl(m.author, post.id); }
+  delete mediaFailAt[post.id];
+  save();
+  return post;
+}
+function applyMediaDiag(post, data, key){
+  try{ return applyMedia(post, data); }
+  catch(e){
+    var code = data && data.code ? "（回應代碼 "+data.code+(data.message?" "+String(data.message).slice(0,60):"")+"）" : "";
+    dg(post.id, key, "有回應，但裡面沒有影片或圖片"+code);
+    throw e;
+  }
+}
+function fetchMedia(post){
+  if(post.videoUrl || post.photoUrl) return Promise.resolve(post);
+  if(mediaPromises[post.id]) return mediaPromises[post.id];
+  var id = post.id;
+  dg(id, "fxDirect", "抓取中…");
+  var p = fetchFxDirect(id)
+    .then(function(d){ dg(id, "fxDirect", "成功"); return applyMediaDiag(post, d, "fxDirect"); },
+          function(e){ dg(id, "fxDirect", "失敗："+errText(e)); throw e; })
+    .catch(function(){
+      dg(id, "fxScript", "抓取中…");
+      return fetchFxViaScript(id).then(function(d){ dg(id, "fxScript", "成功"); return applyMediaDiag(post, d, "fxScript"); },
+        function(e){ dg(id, "fxScript", "失敗："+errText(e)); throw e; });
+    })
+    .catch(function(err){ mediaFailAt[post.id] = Date.now(); throw err; })
+    .then(function(v){ delete mediaPromises[post.id]; return v; },
+          function(e){ delete mediaPromises[post.id]; throw e; });
+  mediaPromises[post.id] = p;
+  return p;
+}
+function prefetchMedia(ids){
+  var chain = Promise.resolve();
+  (ids||[]).forEach(function(id){
+    chain = chain.then(function(){
+      var post = findPost(id);
+      if(!post || post.videoUrl || post.photoUrl) return null;
+      return fetchMedia(post).catch(function(){ return null; });
+    });
+  });
+  return chain;
+}
+function tryPlay(wrap, video, fromTap){
+  var playBtn = wrap.querySelector(".play-btn");
+  if(inlineBlocked && !fromTap){ if(playBtn) playBtn.hidden = false; return; }
+  if(!fromTap) video.dataset.autoAt = String(Date.now());
+  var promise;
+  try{ promise = video.play(); }catch(e){ promise = null; }
+  if(promise && promise.catch){
+    promise.then(function(){ if(playBtn) playBtn.hidden = true; })
+    .catch(function(err){
+      var pid = wrap.getAttribute("data-embed");
+      if(!video.muted){
+        video.muted = true;
+        var retry = video.play();
+        if(retry && retry.catch) retry.catch(function(e2){ dg(pid, "video", "自動播放被擋："+errText(e2)+"，點 ▶ 播"); if(playBtn) playBtn.hidden = false; });
+      }else{
+        if(!video.error) dg(pid, "video", "自動播放被擋："+errText(err)+"，點 ▶ 播");
+        if(playBtn) playBtn.hidden = false;
+      }
+    });
+  }
+}
+function showNativeVideo(wrap, post){
+  wrap.innerHTML = "";
+  var video = document.createElement("video");
+  video.className = "native-video";
+  video.setAttribute("playsinline", "");
+  video.setAttribute("webkit-playsinline", "");
+  video.setAttribute("muted", "");
+  video.playsInline = true;
+  video.muted = !soundOn;
+  video.defaultMuted = !soundOn;
+  video.loop = true;
+  video.controls = false;
+  video.preload = "auto";
+  if(post.posterUrl) video.poster = post.posterUrl;
+  video.src = post.videoUrl;
+  video.setAttribute("aria-label", "X 影片"+(post.author ? " @"+post.author : ""));
+  var playBtn = document.createElement("button");
+  playBtn.type = "button";
+  playBtn.className = "play-btn";
+  playBtn.textContent = "▶";
+  playBtn.setAttribute("aria-label", "播放");
+  playBtn.hidden = true;
+  wrap.appendChild(video);
+  wrap.appendChild(playBtn);
+  markShown(wrap);
+  trackLoaded(wrap);
+  dg(post.id, "video", "建立播放器，等影片檔回應…");
+  playBtn.addEventListener("click", function(){ playBtn.hidden = true; tryPlay(wrap, video, true); });
+  // 點影片一下：開／關聲音
+  video.addEventListener("click", function(){
+    video.muted = !video.muted;
+    soundOn = !video.muted;
+    if(!video.muted) markStrong(wrap.closest(".post"), "sound");
+    if(video.paused) tryPlay(wrap, video, true);
+  });
+  video.addEventListener("playing", function(){ dg(post.id, "video", "播放中"); });
+  // 15 秒還一點都沒載入：記下原因，改用 X 播放器
+  setTimeout(function(){
+    if(!document.body.contains(video) || video.error || video.readyState > 0) return;
+    if(!video.getAttribute("src")) return;
+    dg(post.id, "video", "15 秒都沒開始載入（網路狀態 "+video.networkState+"），改用 X 播放器");
+    showIframeFallback(wrap, post);
+  }, 15000);
+  // 這個瀏覽器若不准畫面內播放，一播就會跳全螢幕；之後就不再自動播，改成點 ▶ 才播，免得每滑一支就彈出全螢幕。
+  video.addEventListener("webkitbeginfullscreen", function(){
+    var autoAt = Number(video.dataset.autoAt||0);
+    if(!inlineBlocked && autoAt && Date.now()-autoAt < 2000){
+      inlineBlocked = true;
+      toast("這裡只能全螢幕播放：之後點 ▶ 才播", 5000);
+    }
+  });
+  video.addEventListener("loadedmetadata", function(){
+    var d = video.duration;
+    dg(post.id, "video", "影片檔已載入（"+(isFinite(d)?Math.round(d)+" 秒":"長度不明")+"）");
+    if(isFinite(d) && d>0.2 && Math.abs((post.duration||0)-d) > 0.5){ post.duration = Math.round(d*10)/10; save(); }
+  });
+  // 量實際播了幾秒；循環播放跳回開頭＝看完一輪
+  video.addEventListener("timeupdate", function(){
+    var c = current;
+    var t = video.currentTime;
+    if(!c || c.wrap!==wrap){ return; }
+    if(c.lastT!=null){
+      var d = t - c.lastT;
+      var dur = isFinite(video.duration) ? video.duration : 0;
+      if(d>0 && d<1.5) c.played += d;
+      else if(d < -0.5 && dur && c.lastT > dur*0.7){ c.loops++; c.played += Math.max(0, dur - c.lastT) + t; }
+    }
+    c.lastT = t;
+  });
+  video.addEventListener("error", function(){
+    if(!video.getAttribute("src")) return;   // 為了省記憶體拿掉網址時也會觸發，不算失敗
+    var e = video.error;
+    var why = e ? ("代碼 "+e.code+" "+(MEDIA_ERR[e.code]||"")+(e.message?"："+String(e.message).slice(0,120):"")) : "不明";
+    videoTries[post.id] = (videoTries[post.id]||0) + 1;
+    if(videoTries[post.id] >= 2){
+      dg(post.id, "video", "影片檔又播不了（"+why+"），改用 X 播放器");
+      showIframeFallback(wrap, post);
+      return;
+    }
+    dg(post.id, "video", "影片檔播不了（"+why+"），重新抓一次網址");
+    delete post.videoUrl; delete post.posterUrl;
+    save();
+    wrap.innerHTML = embedPlaceholder(post, "影片重新載入中…");
+    fetchMedia(post).then(function(){
+      if(!document.body.contains(wrap)) return;
+      if(post.videoUrl) showNativeVideo(wrap, post); else showIframeFallback(wrap, post);
+    }).catch(function(){ if(document.body.contains(wrap)) showIframeFallback(wrap, post); });
+  });
+  tryPlay(wrap, video, false);
+}
+function showPhoto(wrap, post){
+  wrap.innerHTML = "";
+  var img = document.createElement("img");
+  img.className = "post-photo";
+  img.src = post.photoUrl;
+  img.alt = "X 貼文圖片"+(post.author ? " @"+post.author : "");
+  img.addEventListener("error", function(){ showIframeFallback(wrap, post); });
+  wrap.appendChild(img);
+  markShown(wrap);
+}
+function showIframeFallback(wrap, post){
+  if(wrap.querySelector("iframe.embed-frame")) return;
+  wrap.innerHTML = embedPlaceholder(post, "這支取不到影片檔，改用 X 播放器…");
+  delete wrap.dataset.loading;
+  var frame = document.createElement("iframe");
+  frame.className = "embed-frame";
+  frame.src = "https://platform.twitter.com/embed/Tweet.html?id="+encodeURIComponent(post.id)+"&theme=dark&dnt=true";
+  frame.title = "X 影片"+(post.author ? " @"+post.author : "");
+  frame.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+  frame.setAttribute("allowfullscreen", "");
+  // 這頁是深色、X 的卡片頁是淺色：兩邊不同時 WebKit 會在卡片下面墊白底，設成一樣就是透明（露出黑底）
+  frame.style.colorScheme = "light";
+  dg(post.id, "iframe", "載入中…");
+  var loaded = false;
+  frame.addEventListener("load", function(){ loaded = true; var ph = wrap.querySelector(".embed-fallback"); if(ph) ph.style.visibility = "hidden"; dg(post.id, "iframe", "X 播放器頁面已載入（有沒有畫面看螢幕）"); });
+  setTimeout(function(){ if(!loaded && document.body.contains(frame)) dg(post.id, "iframe", "12 秒都沒載入"); }, 12000);
+  wrap.appendChild(frame);
+  markShown(wrap);
+}
+/* X 播放器回報卡片高度時，把卡片放在畫面正中間，上下是黑底 */
+window.addEventListener("message", function(e){
+  if(e.origin !== "https://platform.twitter.com") return;
+  var d = e.data;
+  if(typeof d === "string"){ try{ d = JSON.parse(d); }catch(err){ return; } }
+  var m = d && d["twttr.embed"];
+  if(!m || m.method !== "twttr.private.resize" || !m.params || !m.params[0]) return;
+  var h = Number(m.params[0].height);
+  if(!(h > 50)) return;
+  Array.prototype.forEach.call(document.querySelectorAll("iframe.embed-frame"), function(f){
+    if(f.contentWindow !== e.source) return;
+    var box = f.parentNode && f.parentNode.clientHeight || 0;
+    if(box && h < box){ f.style.height = Math.ceil(h)+"px"; f.style.top = "50%"; f.style.bottom = "auto"; f.style.transform = "translateY(-50%)"; }
+    else{ f.style.height = ""; f.style.top = ""; f.style.bottom = ""; f.style.transform = ""; }
+  });
+});
+function injectEmbed(wrap){
+  var post = findPost(wrap.getAttribute("data-embed"));
+  if(!post) return;
+  if(view==="home") beginView(wrap);
+  var video = wrap.querySelector("video.native-video");
+  if(video){ tryPlay(wrap, video, false); return; }
+  if(wrap.querySelector("iframe.embed-frame, img.post-photo")) return;
+  if(post.videoUrl){ showNativeVideo(wrap, post); return; }
+  if(post.photoUrl){ showPhoto(wrap, post); return; }
+  if(wrap.dataset.loading) return;
+  if(mediaFailAt[post.id] && Date.now()-mediaFailAt[post.id] < 30000){ showIframeFallback(wrap, post); return; }
+  wrap.dataset.loading = "1";
+  wrap.innerHTML = embedPlaceholder(post, "影片載入中…");
+  fetchMedia(post).then(function(){
+    delete wrap.dataset.loading;
+    if(!document.body.contains(wrap)) return;
+    if(post.videoUrl) showNativeVideo(wrap, post);
+    else if(post.photoUrl) showPhoto(wrap, post);
+    else showIframeFallback(wrap, post);
+  }).catch(function(){
+    delete wrap.dataset.loading;
+    if(document.body.contains(wrap)) showIframeFallback(wrap, post);
+  });
+}
+/* 同時留著的影片不超過 5 支，滑很久也不會越來越卡；滑回去會重新載入 */
+var loadedWraps = [];
+function trackLoaded(wrap){
+  loadedWraps = loadedWraps.filter(function(w){ return w!==wrap && document.body.contains(w); });
+  loadedWraps.push(wrap);
+  while(loadedWraps.length > 5){
+    var old = loadedWraps.shift();
+    if(current && current.wrap===old){ loadedWraps.push(old); continue; }
+    var v = old.querySelector("video.native-video");
+    var p = findPost(old.getAttribute("data-embed"));
+    if(v){ v.pause(); v.removeAttribute("src"); try{ v.load(); }catch(e){} }
+    if(p) old.innerHTML = embedPlaceholder(p);
+  }
+}
+function unloadEmbed(wrap){
+  if(current && current.wrap===wrap) endView();
+  var video = wrap.querySelector("video.native-video");
+  if(video) video.pause();
+  var frame = wrap.querySelector("iframe.embed-frame");
+  if(frame){
+    frame.removeAttribute("src");
+    frame.remove();
+    var post = findPost(wrap.getAttribute("data-embed"));
+    if(post && !wrap.querySelector("video.native-video, img.post-photo")) wrap.innerHTML = embedPlaceholder(post);
+  }
+}
+function unloadAllEmbeds(){
+  Array.prototype.forEach.call(document.querySelectorAll("[data-embed]"), unloadEmbed);
+}
+document.getElementById("search").addEventListener("input", function(){ query = this.value; renderClassifyList(); });
+
+render();
+if(bootFolded!==null) save();
+if(BOOT.queue && BOOT.queue.length) prefetchMedia(BOOT.queue);
+})();
+</script>
+</body>
+</html>
