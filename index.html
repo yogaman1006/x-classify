@@ -316,9 +316,12 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 #view-home .embed-wrap,.native-video{touch-action:manipulation}
 #view-home .embed-wrap.rot .native-video{inset:auto;top:50%;left:50%;width:var(--rot-w,100vh);height:var(--rot-h,100vw);transform:translate(-50%,-50%) rotate(90deg)}
 #view-home .embed-wrap.rot .skip-flash{transform:translate(-50%,-50%) rotate(90deg)}
-.skip-flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:10px 20px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:20px;font-weight:800;opacity:0;pointer-events:none}
-.skip-flash.show{animation:skipflash .7s ease-out}
-@keyframes skipflash{0%{opacity:1}60%{opacity:1}100%{opacity:0}}
+.skip-flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:10px 20px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:20px;font-weight:800;opacity:0;pointer-events:none;
+  border-radius:16px;display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap}
+.skip-flash b{font-size:22px}
+.skip-flash span{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.skip-flash.show{animation:skipflash 1.2s ease-out}
+@keyframes skipflash{0%{opacity:1}75%{opacity:1}100%{opacity:0}}
 .embed-fallback .diag-open{margin-top:14px;min-height:44px;padding:6px 18px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-size:17px}
 .diag-pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:17px;line-height:1.5;margin:0 0 12px}
 .score-line{font-size:17px;color:var(--muted);margin-top:4px}
@@ -982,7 +985,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.9 網頁版";
+  var APP_VERSION = "V3.10 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1337,11 +1340,11 @@ function addTagToPost(sec, post, rawName){
 }
 function tagRowHTML(post){
   var tags = sortedTags();
-  var html = tags.map(function(t){
+  var html = '<button type="button" class="tagchip add" data-act="add-tag" aria-label="新增分類">＋</button>';
+  html += tags.map(function(t){
     var on = C.hasTag(post, t.name);
     return '<button type="button" class="tagchip'+(on?" on":"")+'" data-tag="'+esc(t.name)+'" aria-pressed="'+on+'">#'+esc(t.name)+'</button>';
   }).join("");
-  html += '<button type="button" class="tagchip add" data-act="add-tag" aria-label="新增分類">＋</button>';
   return html;
 }
 function bindTagRow(sec, post){
@@ -2220,6 +2223,11 @@ function soundUp(){
 
 /* 點兩下快轉 5 秒，接著再點，累計秒數每下乘 3（5、15、45、135…）；快轉到結尾就停在結尾前，不會跳到下一支 */
 var SKIP_FIRST = 5, SKIP_FACTOR = 3, TAP_GAP = 450;
+function clock(s){
+  s = Math.max(0, Math.floor(s||0));
+  var h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h+":"+(m<10?"0":"") : "")+m+":"+(x<10?"0":"")+x;
+}
 function seekMax(video){ var d = video.duration; return (isFinite(d) && d>0) ? Math.max(0, d-0.3) : 0; }
 function skipForward(wrap, video, secs, total){
   var max = seekMax(video);
@@ -2231,7 +2239,10 @@ function skipForward(wrap, video, secs, total){
   try{ video.currentTime = t; }catch(e){}
   var f = wrap.querySelector(".skip-flash");
   if(!f){ f = document.createElement("div"); f.className = "skip-flash"; f.setAttribute("aria-hidden","true"); wrap.appendChild(f); }
-  f.textContent = "快轉 "+total+" 秒";
+  f.innerHTML = "";
+  var big = document.createElement("b"); big.textContent = "+"+total;
+  var pos = document.createElement("span"); pos.textContent = clock(t)+" / "+clock(video.duration);
+  f.appendChild(big); f.appendChild(pos);
   f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
   return true;
 }
