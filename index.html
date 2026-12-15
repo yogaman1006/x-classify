@@ -533,7 +533,7 @@ function cleanPost(p){
     out.archivedBy = p.archivedBy==="manual" ? "manual" : "auto";
   }
   var b = p.bad;
-  if(b && BAD_KINDS.indexOf(b.kind)>=0 && typeof b.at==="number" && isFinite(b.at)){
+  if(b && BAD_KINDS.indexOf(b.kind)>=0 && typeof b.at==="number" && isFinite(b.at) && /再試/.test(String(b.why||""))){   // 舊版沒寫「再試」的標記不留，重新抓
     out.bad = {kind:b.kind, why:String(b.why||"").slice(0,120), at:b.at, n:Math.max(1, Math.min(99, Number(b.n)||1))};
   }
   return out;
@@ -541,23 +541,29 @@ function cleanPost(p){
 
 /* ---------- 播不了的影片：記下原因，主頁自動跳過，分類頁標出來讓你刪 ---------- */
 var BAD_KINDS = ["gone","private","nomedia","fail","temp"];
-var BAD_RETRY = 10*60*1000;     // 暫時抓不到：10 分鐘後再試
-var BAD_GIVEUP = 3;             // 連續 3 次暫時抓不到：當成播不了
+var BAD_RETRY = 10*60*1000;     // 抓不到：10 分鐘後再試
+var BAD_GIVEUP = 3;             // 連續 3 次抓不到：改成隔天再試
+var BAD_RETRY_LONG = 24*60*60*1000;
+/* 抓影片的服務說「找不到」不一定是真的（X 上可能還在），所以每一種都會再試，不會永遠標成壞的 */
 function failReason(err, prev){
   err = err || {};
   var st = Number(err.status)||0, msg = String(err.fxMessage||"").toUpperCase();
-  if(err.noMedia) return {kind:"nomedia", why:"這則貼文裡沒有影片或圖片"};
-  if(st===404 || msg==="NOT_FOUND") return {kind:"gone", why:"X 找不到這則：可能已刪除，或要登入才看得到"};
-  if(st===401 || st===403 || msg==="PRIVATE_TWEET") return {kind:"private", why:"私人帳號的貼文，要登入才看得到"};
-  var n = (prev && (prev.kind==="temp" || prev.kind==="fail") ? prev.n||1 : 0) + 1;
-  var detail = st ? "代碼 "+st : String(err.message||"連不上").slice(0,40);
-  if(n >= BAD_GIVEUP) return {kind:"fail", why:"連續 "+n+" 次抓不到（"+detail+"）", n:n};
-  return {kind:"temp", why:"暫時抓不到（"+detail+"），10 分鐘後再試", n:n};
+  var base;
+  if(err.noMedia) base = "抓到的資料裡沒有影片或圖片";
+  else if(st===404 || msg==="NOT_FOUND") base = "抓影片的服務說找不到這則（X 上可能還在）";
+  else if(st===401 || st===403 || msg==="PRIVATE_TWEET") base = "抓影片的服務說這是私人貼文";
+  else base = "暫時抓不到（"+(st ? "代碼 "+st : String(err.message||"連不上").slice(0,40))+"）";
+  var kind = err.noMedia ? "nomedia" : (st===404 || msg==="NOT_FOUND") ? "gone"
+    : (st===401 || st===403 || msg==="PRIVATE_TWEET") ? "private" : "temp";
+  var n = (prev && prev.n ? prev.n : 0) + 1;
+  if(n >= BAD_GIVEUP) return {kind:"fail", why:base+"，已連續 "+n+" 次，明天自動再試", n:n};
+  return {kind:kind, why:base+"，10 分鐘後自動再試", n:n};
 }
 function isPlayable(post, now){
   var b = post && post.bad;
   if(!b) return true;
-  return b.kind==="temp" && (now||Date.now()) - b.at >= BAD_RETRY;
+  var wait = (b.kind==="fail" || (b.n||1) >= BAD_GIVEUP) ? BAD_RETRY_LONG : BAD_RETRY;
+  return (now||Date.now()) - b.at >= wait;
 }
 
 function num(x, lo, hi, dflt){
@@ -634,6 +640,7 @@ function intakeText(state, text, now){
         changed = true;
       }
       if(existing.archivedAt){ unarchivePost(existing); changed = true; }
+      if(existing.bad){ delete existing.bad; changed = true; }   // 再分享一次：重新抓
       if(existing.tags && existing.tags.length) classifiedDup++;
       else if(pendingDup.indexOf(existing.id)===-1) pendingDup.push(existing.id);
     }else{
@@ -966,7 +973,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.7 網頁版";
+  var APP_VERSION = "V3.8 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1797,7 +1804,7 @@ function renderClassifyList(){
       '<div class="score-line">推薦分數 '+C.displayScore(scores[p.id]?scores[p.id].total:0)+
         ((p.stats&&p.stats.v)?'（看過 '+p.stats.v+' 次）':'（還沒看過）')+'</div>'+
       (p.archivedAt ? '<div class="score-line">'+(p.archivedBy==="manual"?"手動封存":"分數墊底自動封存")+'於 '+fmtDate(p.archivedAt)+'，'+fmtDate(C.archiveDeleteAt(p))+' 刪除</div>' : '')+
-      (p.bad ? '<div class="bad-line">播不了：'+esc(p.bad.why)+(p.bad.kind==="temp"?"":"。可以刪掉，或點這張卡片再試")+'</div>' : '')+
+      (p.bad ? '<div class="bad-line">播不了：'+esc(p.bad.why)+'。點這張卡片可以馬上再試</div>' : '')+
       '<div class="ltags">'+tags+'</div></span></button>'+
       '<div class="item-btns"><button class="arc-btn" type="button" data-act="arc">'+(p.archivedAt?"移回":"封存")+'</button>'+
       '<button class="del-btn" type="button" data-act="del">刪除</button></div></div>';
@@ -2028,7 +2035,7 @@ function markBadInList(post){
   var item = document.querySelector('#classify-list .list-item[data-id="'+(window.CSS&&CSS.escape?CSS.escape(post.id):post.id)+'"] .list-text');
   if(!item || item.querySelector(".bad-line")) return;
   var d = document.createElement("div"); d.className = "bad-line";
-  d.textContent = "播不了："+post.bad.why+(post.bad.kind==="temp"?"":"。可以刪掉，或點這張卡片再試");
+  d.textContent = "播不了："+post.bad.why+"。點這張卡片可以馬上再試";
   item.insertBefore(d, item.querySelector(".ltags"));
 }
 function setThumb(post){
