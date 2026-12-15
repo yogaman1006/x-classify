@@ -47,6 +47,10 @@ header{padding:calc(8px + env(safe-area-inset-top,0px)) 16px 6px;display:flex;al
 .filters{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:0 16px 10px;border-bottom:1px solid var(--line);scrollbar-width:none}
 .filters::-webkit-scrollbar{display:none}
 .filters .chip{flex:none}
+.play-pick{padding:0 16px 12px}
+.play-pick .pick-label{font-size:16px;color:var(--muted);margin:0 0 8px}
+.play-pick .play-chips{display:flex;flex-wrap:wrap;gap:8px}
+.play-pick .row{margin-top:10px}
 .chip{
   min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);
   background:var(--panel);font-size:17px;font-weight:600;color:var(--text);
@@ -336,6 +340,7 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
     <span>支待分類<small>點此只看待分類清單</small></span>
   </button>
   <div class="searchbar"><input id="search" type="search" placeholder="搜尋帳號、#分類、貼文編號" aria-label="搜尋"></div>
+  <div class="play-pick" id="play-pick" hidden></div>
   <div class="filters" id="filters" aria-label="分類篩選"></div>
   <div class="classify-section">
     <h2 id="list-title">清單</h2>
@@ -853,11 +858,15 @@ function displayScore(total){ return Math.round(100/(1+Math.exp(-total))); }
 
 /* 接下來要播的幾支。兩成純隨機，八成依分數加權隨機；最近播過的先不重複。
    回傳 [{id, explore}]。recent 是目前主頁已排好的順序（最後一支是最新）。 */
-function feedBatch(state, recent, count, rng, scores){
+function feedBatch(state, recent, count, rng, scores, onlyTags){
   rng = rng || Math.random;
   scores = scores || scoreAll(state);
   var now = Date.now();
-  var ids = state.posts.filter(function(p){ return !p.archivedAt && isPlayable(p, now); }).map(function(p){ return p.id; });
+  var only = (onlyTags||[]).filter(Boolean);
+  var ids = state.posts.filter(function(p){
+    if(p.archivedAt || !isPlayable(p, now)) return false;
+    return !only.length || only.some(function(t){ return hasTag(p, t); });   // 選了分類：有其中任一個就播
+  }).map(function(p){ return p.id; });
   if(!ids.length) return [];
   var recentList = (recent||[]).slice();
   // 最近播過的幾支先不重複；只有 2、3 支時至少不連播同一支（不然常常一直播同一支）
@@ -889,12 +898,12 @@ function feedBatch(state, recent, count, rng, scores){
 }
 
 /* 主頁開頭：指定的（剛分享的）先播，後面接推薦。 */
-function homeStart(state, firstIds, count, rng){
+function homeStart(state, firstIds, count, rng, onlyTags){
   var all = {};
   state.posts.forEach(function(p){ all[p.id] = 1; });
   var first = [];
   (firstIds||[]).forEach(function(id){ if(all[id] && first.indexOf(id)===-1) first.push(id); });
-  return first.concat(feedBatch(state, first, count, rng).map(function(x){ return x.id; }));
+  return first.concat(feedBatch(state, first, count, rng, null, onlyTags).map(function(x){ return x.id; }));
 }
 
 /* ---------- 封存：分數墊底的自動收起來，不在主頁出現；封存滿 6 個月刪除 ---------- */
@@ -973,7 +982,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.8 網頁版";
+  var APP_VERSION = "V3.9 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1190,6 +1199,8 @@ var bootFolded = state.watching ? C.foldWatching(state, Date.now()) : null;
 var FEED_BATCH = 12;
 var filter = "all";
 var view = "home";
+var homeTags = [];          // 主頁只播這些分類（不記住：每次打開都從全部開始）
+var homeDirty = false;
 var homeOrder = C.homeStart(state, BOOT.queue || [], FEED_BATCH);
 var query = "";
 var armedDelete = null;
@@ -1227,7 +1238,7 @@ function toast(msg, ms){
 /* ---------- 匯入 ---------- */
 function goHome(firstIds){
   endView();
-  homeOrder = C.homeStart(state, firstIds || [], FEED_BATCH);
+  homeOrder = C.homeStart(state, firstIds || [], FEED_BATCH, null, homeTags);
   view = "home";
   render();
   document.getElementById("feed").scrollTop = 0;
@@ -1242,7 +1253,8 @@ function switchView(next){
   view = next;
   if(next!=="home") unloadAllEmbeds();
   applyView();
-  if(next==="classify"){ renderFilters(); renderClassifyList(); renderTagMgmt(); renderNotices(); }
+  if(next==="classify"){ renderPlayPick(); renderFilters(); renderClassifyList(); renderTagMgmt(); renderNotices(); }
+  else if(next==="home" && homeDirty){ homeDirty = false; renderHome(); }
   else reviveVisible();
 }
 function applyView(){
@@ -1470,7 +1482,7 @@ function importBackupText(text){
   try{ data = JSON.parse(String(text)); }catch(e){ toast("匯入失敗：不是有效的備份檔"); return null; }
   var r;
   try{ r = C.mergeBackup(state, data); }catch(e){ toast("匯入失敗：不是有效的備份檔"); return null; }
-  save(); endView(); homeOrder = C.homeStart(state, [], FEED_BATCH); render(); closeSheet("backup-scrim");
+  save(); endView(); homeOrder = C.homeStart(state, [], FEED_BATCH, null, homeTags); render(); closeSheet("backup-scrim");
   toast("匯入完成：新增 "+r.added+" 支、合併 "+r.merged+" 支");
   return r;
 }
@@ -1492,6 +1504,39 @@ function renderNotices(){
   if(BOOT.pending==="no-bookmark") list.push("還沒設定讀取待處理檔的位置，新分享的影片進不來。點下面「設定說明」照做一次就好。");
   if(BOOT.pending==="unreadable") list.push("待處理檔還在從 iCloud 下載，這次沒讀到。等一下點「再讀一次待處理檔」。");
   wrap.innerHTML = list.map(function(n){ return '<div class="notice">'+esc(n)+'</div>'; }).join("");
+}
+/* ---------- 主頁只播選的分類：可複選，有其中任一個就播 ---------- */
+function setHomeTags(list){
+  homeTags = list.filter(function(t, i){ return t && list.indexOf(t)===i; });
+  homeOrder = C.homeStart(state, [], FEED_BATCH, null, homeTags);
+  homeDirty = true;
+}
+function renderPlayPick(){
+  var wrap = document.getElementById("play-pick");
+  if(!wrap) return;
+  homeTags = homeTags.filter(function(t){ return state.tags.some(function(x){ return x.name===t; }); });
+  if(!state.tags.length){ wrap.hidden = true; return; }
+  wrap.hidden = false;
+  var html = '<div class="pick-label">主頁播哪些分類（可複選）</div><div class="play-chips">'+
+    '<button type="button" class="chip'+(homeTags.length?"":" on")+'" data-pick="">全部</button>';
+  sortedTags().forEach(function(t){
+    var on = homeTags.indexOf(t.name)>=0;
+    html += '<button type="button" class="chip'+(on?" on":"")+'" data-pick="'+esc(t.name)+'" aria-pressed="'+on+'">#'+esc(t.name)+'<span class="n">'+tagCount(t.name)+'</span></button>';
+  });
+  html += '</div>';
+  if(homeTags.length) html += '<div class="row"><button class="btn primary" id="play-picked" type="button">播放選的分類</button></div>';
+  wrap.innerHTML = html;
+  Array.prototype.forEach.call(wrap.querySelectorAll("[data-pick]"), function(btn){
+    btn.addEventListener("click", function(){
+      var t = btn.getAttribute("data-pick");
+      if(!t) setHomeTags([]);
+      else if(homeTags.indexOf(t)>=0) setHomeTags(homeTags.filter(function(x){ return x!==t; }));
+      else setHomeTags(homeTags.concat([t]));
+      renderPlayPick();
+    });
+  });
+  var go = document.getElementById("play-picked");
+  if(go) go.addEventListener("click", function(){ switchView("home"); });
 }
 function renderFilters(){
   var wrap = document.getElementById("filters");
@@ -1533,6 +1578,7 @@ function fmtDate(ts){
   return d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate();
 }
 function render(){
+  renderPlayPick();
   renderFilters();
   renderHome();
   renderClassifyList();
@@ -1596,7 +1642,7 @@ document.getElementById("feed").addEventListener("click", function(e){
 function appendMore(){
   var feed = document.getElementById("feed");
   if(!state.posts.length || !feed.querySelector(".post")) return;
-  var ids = C.feedBatch(state, homeOrder, FEED_BATCH).map(function(x){ return x.id; });
+  var ids = C.feedBatch(state, homeOrder, FEED_BATCH, null, null, homeTags).map(function(x){ return x.id; });
   homeOrder = homeOrder.concat(ids);
   mountSections(feed, ids);
 }
@@ -1618,6 +1664,14 @@ function renderHome(){
     return;
   }
   homeOrder = homeOrder.filter(function(id){ var p = findPost(id); return !!p && C.isPlayable(p); });
+  if(homeOrder.length < FEED_BATCH) homeOrder = homeOrder.concat(C.feedBatch(state, homeOrder, FEED_BATCH, null, null, homeTags).map(function(x){ return x.id; }));
+  if(homeTags.length && !homeOrder.length){
+    feed.innerHTML = '<div class="empty"><div class="big">𝕏</div><h1>選的分類裡目前沒有能播的影片</h1>'+
+      '<p>'+homeTags.map(function(t){ return "#"+esc(t); }).join("、")+'</p>'+
+      '<div class="row"><button class="btn primary" id="empty-all" type="button">改回播全部</button></div></div>';
+    document.getElementById("empty-all").addEventListener("click", function(){ setHomeTags([]); homeDirty = false; renderHome(); });
+    return;
+  }
   if(activePosts().length && !homeOrder.length && !activePosts().some(function(p){ return C.isPlayable(p); })){
     feed.innerHTML = '<div class="empty"><div class="big">𝕏</div><h1>目前沒有播得了的影片</h1>'+
       '<p>到「分類」頁看每支的原因，可以刪掉或點一下再試。</p></div>';
@@ -1628,7 +1682,6 @@ function renderHome(){
       '<p>到「分類」頁點「封存」篩選，可以把想看的移回來。</p></div>';
     return;
   }
-  if(homeOrder.length < FEED_BATCH) homeOrder = homeOrder.concat(C.feedBatch(state, homeOrder, FEED_BATCH).map(function(x){ return x.id; }));
   feed.innerHTML = "";
   if("IntersectionObserver" in window){
     embedObserver = new IntersectionObserver(function(entries){
@@ -1868,6 +1921,7 @@ function renderTagMgmt(){
       state.tags.forEach(function(t){ if(t.name===oldName) t.name=name; });
       state.posts.forEach(function(p){ p.tags = (p.tags||[]).map(function(x){return x===oldName?name:x;}); });
       if(filter===oldName) filter = name;
+      if(homeTags.indexOf(oldName)>=0) setHomeTags(homeTags.map(function(x){ return x===oldName ? name : x; }));
       save(); render(); toast("已改名為 #"+name);
     });
     var delBtn = row.querySelector('[data-act="deltag"]');
@@ -1876,6 +1930,7 @@ function renderTagMgmt(){
         state.tags = state.tags.filter(function(t){return t.name!==oldName;});
         state.posts.forEach(function(p){ p.tags = (p.tags||[]).filter(function(x){return x!==oldName;}); });
         if(filter===oldName) filter = "all";
+        if(homeTags.indexOf(oldName)>=0) setHomeTags(homeTags.filter(function(x){ return x!==oldName; }));
         armedTagDelete = null; save(); render(); toast("已刪除標籤 #"+oldName);
       }else{
         armedTagDelete = oldName;
