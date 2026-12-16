@@ -531,7 +531,9 @@ function cleanPost(p){
     addedAt: (typeof p.addedAt==="number" && isFinite(p.addedAt)) ? p.addedAt : 0
   };
   ["videoUrl","posterUrl","photoUrl"].forEach(function(k){ if(isHttpsUrl(p[k])) out[k] = p[k]; });
-  if(out.videoUrl && p.mediaQ===MEDIA_Q) out.mediaQ = MEDIA_Q;
+  if((out.videoUrl || out.photoUrl) && p.mediaQ===MEDIA_Q) out.mediaQ = MEDIA_Q;
+  var clips = cleanClips(p.clips);
+  if(clips.length > 1) out.clips = clips;
   var d = cleanDuration(p.duration);
   if(d) out.duration = d;
   var st = cleanStats(p.stats);
@@ -557,11 +559,12 @@ function failReason(err, prev){
   err = err || {};
   var st = Number(err.status)||0, msg = String(err.fxMessage||"").toUpperCase();
   var base;
-  if(err.noMedia) base = "抓到的資料裡沒有影片或圖片";
+  if(err.withheld) base = "這則有 "+err.withheld+" 支影片，但抓影片的服務沒給影片檔";
+  else if(err.noMedia) base = "抓到的資料裡沒有影片或圖片";
   else if(st===404 || msg==="NOT_FOUND") base = "抓影片的服務說找不到這則（X 上可能還在）";
   else if(st===401 || st===403 || msg==="PRIVATE_TWEET") base = "抓影片的服務說這是私人貼文";
   else base = "暫時抓不到（"+(st ? "代碼 "+st : String(err.message||"連不上").slice(0,40))+"）";
-  var kind = err.noMedia ? "nomedia" : (st===404 || msg==="NOT_FOUND") ? "gone"
+  var kind = err.withheld ? "temp" : err.noMedia ? "nomedia" : (st===404 || msg==="NOT_FOUND") ? "gone"
     : (st===401 || st===403 || msg==="PRIVATE_TWEET") ? "private" : "temp";
   var n = (prev && prev.n ? prev.n : 0) + 1;
   if(n >= BAD_GIVEUP) return {kind:"fail", why:base+"，已連續 "+n+" 次，明天自動再試", n:n};
@@ -720,7 +723,23 @@ function homeOrder(state, firstIds, rng){
 }
 
 /* fxtwitter 回應 → mp4／封面／圖片。挑畫質最高（位元率最大）的 h264 mp4。 */
-var MEDIA_Q = 2;   // 選檔規則的版本：舊規則存下的網址會重抓一次換成最高畫質
+var MEDIA_Q = 3;   // 選檔規則的版本：規則改了，舊的存檔重抓一次（3＝一則有好幾張照片／影片時也抓得到影片）
+/* 一則裡的每一支影片（最多 4 支）：v＝影片網址、p＝封面、d＝秒數 */
+function cleanClips(list){
+  if(!Array.isArray(list)) return [];
+  return list.filter(function(c){ return c && isHttpsUrl(c.v); }).slice(0, 4).map(function(c){
+    var o = {v:c.v};
+    if(isHttpsUrl(c.p)) o.p = c.p;
+    var d = cleanDuration(c.d); if(d) o.d = d;
+    return o;
+  });
+}
+/* 沒有 mp4 時用 m3u8（iPhone 的播放器本來就會播這種串流格式） */
+function pickHls(video){
+  var f = (video && video.formats || []).filter(function(x){ return x && isHttpsUrl(x.url) && (x.container==="m3u8" || /\.m3u8(\?|$)/.test(x.url)); });
+  if(f.length) return f[0].url;
+  return (video && isHttpsUrl(video.url) && /\.m3u8(\?|$)/.test(video.url)) ? video.url : "";
+}
 function pickMp4(video){
   var formats = (video && video.formats || []).filter(function(f){
     return f && isHttpsUrl(f.url) && (f.container==="mp4" || /\.mp4(\?|$)/.test(f.url));
@@ -734,26 +753,42 @@ function pickMp4(video){
   return (video && isHttpsUrl(video.url) && /\.mp4(\?|$)/.test(video.url)) ? video.url : "";
 }
 
+/* 一則有好幾張照片／影片時：照貼文裡的順序找出每一支影片；有影片就不拿照片充數 */
+function fxVideoList(media){
+  var all = Array.isArray(media.all) ? media.all.filter(function(m){ return m && (m.type==="video" || m.type==="gif"); }) : [];
+  var vids = Array.isArray(media.videos) ? media.videos.filter(Boolean) : [];
+  return all.length >= vids.length ? all : vids;
+}
+function finishMedia(out, clips, seen, photo){
+  if(clips.length){
+    out.videoUrl = clips[0].v; out.posterUrl = clips[0].p || ""; out.duration = clips[0].d || 0;
+    if(clips.length > 1) out.clips = clips.slice(0, 4);
+    return out;
+  }
+  if(seen){ out.videoWithheld = seen; return out; }   // 這則有影片，但服務沒給影片檔：交給下一個服務試，不拿照片充數
+  if(photo){ out.photoUrl = photo; return out; }
+  return null;
+}
 function parseFxMedia(data){
   var tweet = data && data.tweet, orig = tweet;
   if(tweet && !tweet.media && tweet.quote && tweet.quote.media) tweet = tweet.quote;   // 引用別人影片的貼文：用被引用那則的影片
   if(!tweet || !tweet.media) return null;
   var media = tweet.media;
-  var videos = Array.isArray(media.videos) ? media.videos.slice() : [];
-  if(!videos.length && Array.isArray(media.all)){
-    videos = media.all.filter(function(m){ return m && (m.type==="video" || m.type==="gif"); });
-  }
+  var videos = fxVideoList(media);
   var out = {videoUrl:"", posterUrl:"", photoUrl:"", author:"", duration:0};
   if(orig.author && /^[A-Za-z0-9_]{1,15}$/.test(orig.author.screen_name||"")) out.author = orig.author.screen_name;
-  for(var i=0;i<videos.length && !out.videoUrl;i++){
-    out.videoUrl = pickMp4(videos[i]);
-    if(out.videoUrl && isHttpsUrl(videos[i].thumbnail_url)) out.posterUrl = videos[i].thumbnail_url;
-    if(out.videoUrl && cleanDuration(videos[i].duration)) out.duration = cleanDuration(videos[i].duration);
-  }
-  if(!out.videoUrl && Array.isArray(media.photos) && media.photos.length && isHttpsUrl(media.photos[0].url)){
-    out.photoUrl = media.photos[0].url;
-  }
-  return (out.videoUrl || out.photoUrl) ? out : null;
+  var clips = [];
+  videos.forEach(function(v){
+    var u = pickMp4(v) || pickHls(v);
+    if(!u) return;
+    var c = {v:u};
+    if(isHttpsUrl(v.thumbnail_url)) c.p = v.thumbnail_url;
+    if(cleanDuration(v.duration)) c.d = cleanDuration(v.duration);
+    clips.push(c);
+  });
+  var photos = Array.isArray(media.photos) ? media.photos : (Array.isArray(media.all) ? media.all.filter(function(m){ return m && m.type==="photo"; }) : []);
+  var photo = (photos.length && isHttpsUrl(photos[0].url)) ? photos[0].url : "";
+  return finishMedia(out, clips, videos.length, photo);
 }
 
 /* 第二個抓影片的服務 vxtwitter（跟 fxtwitter 不同人、不同主機）：fxtwitter 被 X 擋的時候還有一條路 */
@@ -762,25 +797,23 @@ function parseVxMedia(data){
   if(!tw) return null;
   var out = {videoUrl:"", posterUrl:"", photoUrl:"", author:"", duration:0};
   if(/^[A-Za-z0-9_]{1,15}$/.test(tw.user_screen_name||"")) out.author = tw.user_screen_name;
-  var srcs = [tw];
-  if(tw.qrt && typeof tw.qrt==="object") srcs.push(tw.qrt);   // 引用別人影片的貼文：用被引用那則的影片
-  for(var s=0;s<srcs.length && !out.videoUrl && !out.photoUrl;s++){
-    var list = Array.isArray(srcs[s].media_extended) ? srcs[s].media_extended : [];
-    for(var i=0;i<list.length && !out.videoUrl;i++){
-      var m = list[i];
-      if(m && (m.type==="video" || m.type==="gif") && isHttpsUrl(m.url) && /\.mp4(\?|$)/.test(m.url)){
-        out.videoUrl = m.url;
-        if(isHttpsUrl(m.thumbnail_url)) out.posterUrl = m.thumbnail_url;
-        if(typeof m.duration_millis==="number") out.duration = cleanDuration(m.duration_millis/1000);
-      }
-    }
-    if(!out.videoUrl){
-      for(var j=0;j<list.length;j++){
-        if(list[j] && list[j].type==="image" && isHttpsUrl(list[j].url)){ out.photoUrl = list[j].url; break; }
-      }
-    }
-  }
-  return (out.videoUrl || out.photoUrl) ? out : null;
+  var src = tw;
+  var own = Array.isArray(tw.media_extended) ? tw.media_extended : [];
+  if(!own.length && tw.qrt && typeof tw.qrt==="object") src = tw.qrt;   // 引用別人影片的貼文：用被引用那則的影片
+  var list = Array.isArray(src.media_extended) ? src.media_extended : [];
+  var clips = [], seen = 0, photo = "";
+  list.forEach(function(m){
+    if(!m) return;
+    if(m.type==="video" || m.type==="gif"){
+      seen++;
+      if(!isHttpsUrl(m.url) || !/\.(mp4|m3u8)(\?|$)/.test(m.url)) return;
+      var c = {v:m.url};
+      if(isHttpsUrl(m.thumbnail_url)) c.p = m.thumbnail_url;
+      if(typeof m.duration_millis==="number" && cleanDuration(m.duration_millis/1000)) c.d = cleanDuration(m.duration_millis/1000);
+      clips.push(c);
+    }else if(m.type==="image" && !photo && isHttpsUrl(m.url)) photo = m.url;
+  });
+  return finishMedia(out, clips, seen, photo);
 }
 /* 有一支抓成功＝服務恢復了：之前因為服務出問題被排到明天的，馬上可以再試（真的刪掉的再失敗一次又會排回去） */
 function wakeBad(state, exceptId, now){
@@ -1024,7 +1057,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.11 網頁版";
+  var APP_VERSION = "V3.12 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -2011,7 +2044,7 @@ function renderDiag(){
     "1. 頁面直接抓影片資料："+(d.fxDirect||"還沒試"),
     "2. 換另一個服務抓："+(d.vxDirect||"還沒試（第 1 步成功就不用）"),
     "3. 改由腳本代抓："+(WEB ? "網頁版沒有這一步" : (d.fxScript||"還沒試（前面成功就不用）")),
-    "4. 影片檔："+(post&&post.videoUrl ? hostOf(post.videoUrl)+"（mp4）" : post&&post.photoUrl ? "這支是圖片" : "沒有"),
+    "4. 影片檔："+(post&&post.videoUrl ? hostOf(post.videoUrl)+(/\.m3u8/.test(post.videoUrl)?"（串流）":"（mp4）")+(post.clips?"，這則共 "+post.clips.length+" 支":"") : post&&post.photoUrl ? "這支是圖片" : "沒有"),
     "5. 播放器："+(d.video||"還沒建立"),
     "6. X 播放器（備援）："+(d.iframe||"沒用到"),
     "畫面內播放："+(inlineBlocked?"這裡只能全螢幕":"沒被擋"),
@@ -2083,8 +2116,10 @@ function fetchFxViaScript(id){
     send({type:"fx", id:id});
   });
 }
-function applyMedia(post, data, vx){
+function applyMedia(post, data, vx, needVideo){
   var m = vx ? C.parseVxMedia(data) : C.parseFxMedia(data);
+  if(m && !m.videoUrl && needVideo) m.videoWithheld = needVideo;   // 前一個服務說這則有影片：只拿到照片不算數
+  if(m && m.videoWithheld){ var w = new Error("video withheld"); w.withheld = m.videoWithheld; throw w; }
   if(!m){
     var e = new Error("no media");
     if(data && data.code && data.code!==200){ e.status = data.code; e.fxMessage = data.message; }
@@ -2092,7 +2127,10 @@ function applyMedia(post, data, vx){
     throw e;
   }
   delete post.bad;
-  if(m.videoUrl){ post.videoUrl = m.videoUrl; post.mediaQ = C.MEDIA_Q; }
+  if(m.videoUrl){ post.videoUrl = m.videoUrl; delete post.photoUrl; }
+  else delete post.videoUrl;
+  post.mediaQ = C.MEDIA_Q;
+  if(m.clips) post.clips = m.clips; else delete post.clips;
   if(m.posterUrl) post.posterUrl = m.posterUrl;
   if(m.photoUrl) post.photoUrl = m.photoUrl;
   if(m.duration && !post.duration) post.duration = m.duration;
@@ -2101,15 +2139,15 @@ function applyMedia(post, data, vx){
   save();
   return post;
 }
-function applyMediaDiag(post, data, key){
-  try{ return applyMedia(post, data, key==="vxDirect"); }
+function applyMediaDiag(post, data, key, needVideo){
+  try{ return applyMedia(post, data, key==="vxDirect", needVideo); }
   catch(e){
     var code = data && data.code ? "（回應代碼 "+data.code+(data.message?" "+String(data.message).slice(0,60):"")+"）" : "";
     dg(post.id, key, "有回應，但裡面沒有影片或圖片"+code);
     throw e;
   }
 }
-function hasMedia(post){ return !!((post.videoUrl && post.mediaQ===C.MEDIA_Q) || post.photoUrl); }
+function hasMedia(post){ return !!((post.videoUrl || post.photoUrl) && post.mediaQ===C.MEDIA_Q); }
 /* ---------- 清單縮圖：用 fxtwitter 給的影片封面；還沒抓過的在背景一次抓兩支 ---------- */
 function thumbSrc(p){ return p.posterUrl || p.photoUrl || ""; }
 function thumbHTML(p){
@@ -2171,7 +2209,7 @@ function fetchMedia(post){
     .catch(function(e){ firstErr = e; throw e; })
     .catch(function(){
       dg(id, "vxDirect", "抓取中…");
-      return fetchVxDirect(id).then(function(d){ dg(id, "vxDirect", "成功"); return applyMediaDiag(post, d, "vxDirect"); },
+      return fetchVxDirect(id).then(function(d){ dg(id, "vxDirect", "成功"); return applyMediaDiag(post, d, "vxDirect", firstErr && firstErr.withheld); },
         function(e){ dg(id, "vxDirect", "失敗："+errText(e)); throw e; });
     })
     .catch(function(){
@@ -2180,7 +2218,7 @@ function fetchMedia(post){
         function(e){ dg(id, "fxScript", "失敗："+errText(e)); throw e; });
     })
     .catch(function(err){
-      if(post.videoUrl) return post;   // 換最高畫質沒成功：先用原本存的影片檔
+      if(post.videoUrl || post.photoUrl) return post;   // 重抓沒成功：先用原本存的影片檔或照片
       mediaFailAt[post.id] = Date.now();
       var r = C.failReason(firstErr || err, post.bad);
       post.bad = {kind:r.kind, why:r.why, at:Date.now(), n:r.n||1};
