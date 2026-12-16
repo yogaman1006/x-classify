@@ -756,6 +756,45 @@ function parseFxMedia(data){
   return (out.videoUrl || out.photoUrl) ? out : null;
 }
 
+/* 第二個抓影片的服務 vxtwitter（跟 fxtwitter 不同人、不同主機）：fxtwitter 被 X 擋的時候還有一條路 */
+function parseVxMedia(data){
+  var tw = data && typeof data==="object" ? data : null;
+  if(!tw) return null;
+  var out = {videoUrl:"", posterUrl:"", photoUrl:"", author:"", duration:0};
+  if(/^[A-Za-z0-9_]{1,15}$/.test(tw.user_screen_name||"")) out.author = tw.user_screen_name;
+  var srcs = [tw];
+  if(tw.qrt && typeof tw.qrt==="object") srcs.push(tw.qrt);   // 引用別人影片的貼文：用被引用那則的影片
+  for(var s=0;s<srcs.length && !out.videoUrl && !out.photoUrl;s++){
+    var list = Array.isArray(srcs[s].media_extended) ? srcs[s].media_extended : [];
+    for(var i=0;i<list.length && !out.videoUrl;i++){
+      var m = list[i];
+      if(m && (m.type==="video" || m.type==="gif") && isHttpsUrl(m.url) && /\.mp4(\?|$)/.test(m.url)){
+        out.videoUrl = m.url;
+        if(isHttpsUrl(m.thumbnail_url)) out.posterUrl = m.thumbnail_url;
+        if(typeof m.duration_millis==="number") out.duration = cleanDuration(m.duration_millis/1000);
+      }
+    }
+    if(!out.videoUrl){
+      for(var j=0;j<list.length;j++){
+        if(list[j] && list[j].type==="image" && isHttpsUrl(list[j].url)){ out.photoUrl = list[j].url; break; }
+      }
+    }
+  }
+  return (out.videoUrl || out.photoUrl) ? out : null;
+}
+/* 有一支抓成功＝服務恢復了：之前因為服務出問題被排到明天的，馬上可以再試（真的刪掉的再失敗一次又會排回去） */
+function wakeBad(state, exceptId, now){
+  now = now || Date.now();
+  var n = 0;
+  (state.posts||[]).forEach(function(p){
+    var b = p.bad;
+    if(!b || p.id===exceptId || b.kind==="nomedia" || b.kind==="private") return;
+    if(now - (b.at||0) < BAD_RETRY) return;      // 剛剛才失敗的不重試，免得一直抓
+    if(isPlayable(p, now)) return;
+    b.at = now - BAD_RETRY_LONG; n++;
+  });
+  return n;
+}
 
 /* ---------- 推薦：依觀看行為調整每支出現的頻率，全部在手機本機算 ---------- */
 var HISTORY = 8;
@@ -973,7 +1012,7 @@ return {
   extractPosts:extractPosts, newSinceCounts:newSinceCounts, findPost:findPost, ensureTag:ensureTag,
   normalizeState:normalizeState, intakeText:intakeText, mergeBackup:mergeBackup,
   shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia, MEDIA_Q:MEDIA_Q,
-  failReason:failReason, isPlayable:isPlayable, BAD_RETRY:BAD_RETRY
+  failReason:failReason, isPlayable:isPlayable, BAD_RETRY:BAD_RETRY, parseVxMedia:parseVxMedia, wakeBad:wakeBad
 };
 })();
 if(typeof module!=="undefined" && module.exports) module.exports = XCore;
@@ -985,7 +1024,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.10 網頁版";
+  var APP_VERSION = "V3.11 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1970,10 +2009,11 @@ function renderDiag(){
   var lines = [
     "版本 "+(BOOT.version||"")+" · 貼文 "+id+(post&&post.author?" · @"+post.author:""),
     "1. 頁面直接抓影片資料："+(d.fxDirect||"還沒試"),
-    "2. 改由腳本代抓："+(WEB ? "網頁版沒有這一步" : (d.fxScript||"還沒試（第 1 步成功就不用）")),
-    "3. 影片檔："+(post&&post.videoUrl ? hostOf(post.videoUrl)+"（mp4）" : post&&post.photoUrl ? "這支是圖片" : "沒有"),
-    "4. 播放器："+(d.video||"還沒建立"),
-    "5. X 播放器（備援）："+(d.iframe||"沒用到"),
+    "2. 換另一個服務抓："+(d.vxDirect||"還沒試（第 1 步成功就不用）"),
+    "3. 改由腳本代抓："+(WEB ? "網頁版沒有這一步" : (d.fxScript||"還沒試（前面成功就不用）")),
+    "4. 影片檔："+(post&&post.videoUrl ? hostOf(post.videoUrl)+"（mp4）" : post&&post.photoUrl ? "這支是圖片" : "沒有"),
+    "5. 播放器："+(d.video||"還沒建立"),
+    "6. X 播放器（備援）："+(d.iframe||"沒用到"),
     "畫面內播放："+(inlineBlocked?"這裡只能全螢幕":"沒被擋"),
     "時間 "+new Date().toLocaleString()
   ];
@@ -2020,6 +2060,19 @@ function fetchFxDirect(id){
             function(e){ if(!done){ done = true; clearTimeout(timer); reject(e); } });
   });
 }
+function fetchVxDirect(id){
+  return new Promise(function(resolve, reject){
+    var done = false;
+    var timer = setTimeout(function(){ if(!done){ done = true; reject(new Error("timeout")); } }, 9000);
+    fetch("https://api.vxtwitter.com/Twitter/status/"+encodeURIComponent(id))
+      .then(function(res){
+        if(res.ok) return res.json();
+        var e = new Error("vx "+res.status); e.status = res.status; throw e;
+      })
+      .then(function(d){ if(!done){ done = true; clearTimeout(timer); resolve(d); } },
+            function(e){ if(!done){ done = true; clearTimeout(timer); reject(e); } });
+  });
+}
 function fetchFxViaScript(id){
   return new Promise(function(resolve, reject){
     var timer = setTimeout(function(){ delete pendingCallbacks.fx[id]; reject(new Error("bridge timeout")); }, 15000);
@@ -2030,8 +2083,8 @@ function fetchFxViaScript(id){
     send({type:"fx", id:id});
   });
 }
-function applyMedia(post, data){
-  var m = C.parseFxMedia(data);
+function applyMedia(post, data, vx){
+  var m = vx ? C.parseVxMedia(data) : C.parseFxMedia(data);
   if(!m){
     var e = new Error("no media");
     if(data && data.code && data.code!==200){ e.status = data.code; e.fxMessage = data.message; }
@@ -2049,7 +2102,7 @@ function applyMedia(post, data){
   return post;
 }
 function applyMediaDiag(post, data, key){
-  try{ return applyMedia(post, data); }
+  try{ return applyMedia(post, data, key==="vxDirect"); }
   catch(e){
     var code = data && data.code ? "（回應代碼 "+data.code+(data.message?" "+String(data.message).slice(0,60):"")+"）" : "";
     dg(post.id, key, "有回應，但裡面沒有影片或圖片"+code);
@@ -2066,7 +2119,7 @@ function thumbHTML(p){
 var thumbQueue = [], thumbBusy = 0;
 function fillThumbs(posts){
   posts.forEach(function(p){
-    if(thumbSrc(p) || mediaFailAt[p.id] || !C.isPlayable(p) || thumbQueue.indexOf(p.id)>=0) return;
+    if(thumbSrc(p) || !C.isPlayable(p) || thumbQueue.indexOf(p.id)>=0) return;
     thumbQueue.push(p.id);
   });
   nextThumb();
@@ -2082,10 +2135,13 @@ function nextThumb(){
   }
 }
 function refetchPoster(post){
+  var take = function(m){ if(m && m.posterUrl){ post.posterUrl = m.posterUrl; save(); } return post; };
   return fetchFxDirect(post.id).then(function(d){
     var m = C.parseFxMedia(d);
-    if(m && m.posterUrl){ post.posterUrl = m.posterUrl; save(); }
-    return post;
+    if(!m || !m.posterUrl) throw new Error("no poster");
+    return take(m);
+  }).catch(function(){
+    return fetchVxDirect(post.id).then(function(d){ return take(C.parseVxMedia(d)); });
   });
 }
 function markBadInList(post){
@@ -2101,6 +2157,8 @@ function setThumb(post){
   if(!src) return;
   var box = document.querySelector('#classify-list [data-thumb="'+(window.CSS&&CSS.escape?CSS.escape(post.id):post.id)+'"]');
   if(box && !box.firstChild){ var img = document.createElement("img"); img.alt = ""; img.src = src; box.appendChild(img); }
+  var line = box && !post.bad && box.parentNode && box.parentNode.querySelector(".bad-line");
+  if(line) line.remove();   // 再抓成功了：拿掉「播不了」
 }
 function fetchMedia(post){
   if(hasMedia(post)) return Promise.resolve(post);
@@ -2111,6 +2169,11 @@ function fetchMedia(post){
     .then(function(d){ dg(id, "fxDirect", "成功"); return applyMediaDiag(post, d, "fxDirect"); },
           function(e){ dg(id, "fxDirect", "失敗："+errText(e)); throw e; })
     .catch(function(e){ firstErr = e; throw e; })
+    .catch(function(){
+      dg(id, "vxDirect", "抓取中…");
+      return fetchVxDirect(id).then(function(d){ dg(id, "vxDirect", "成功"); return applyMediaDiag(post, d, "vxDirect"); },
+        function(e){ dg(id, "vxDirect", "失敗："+errText(e)); throw e; });
+    })
     .catch(function(){
       dg(id, "fxScript", "抓取中…");
       return fetchFxViaScript(id).then(function(d){ dg(id, "fxScript", "成功"); return applyMediaDiag(post, d, "fxScript"); },
@@ -2124,10 +2187,15 @@ function fetchMedia(post){
       save();
       throw err;
     })
-    .then(function(v){ delete mediaPromises[post.id]; return v; },
+    .then(function(v){ delete mediaPromises[post.id]; wakeOthers(post.id); return v; },
           function(e){ delete mediaPromises[post.id]; throw e; });
   mediaPromises[post.id] = p;
   return p;
+}
+function wakeOthers(id){
+  if(!C.wakeBad(state, id)) return;
+  save();
+  if(view==="classify"){ renderClassifyList(); }
 }
 function prefetchMedia(ids){
   var chain = Promise.resolve();
