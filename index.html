@@ -297,7 +297,7 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .embed-fallback .diag-last{margin-top:8px;font-size:16px;color:var(--warn)}
 /* 看影片畫面：影片撐滿；長按才出現的標籤列和按鈕疊在底部 */
 #view-home .post{position:relative;padding:0;gap:0;display:block;max-width:none;margin:0}
-#view-home .embed-wrap{position:absolute;inset:0;border:0;border-radius:0;background:#000;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#view-home .embed-wrap{position:absolute;inset:0;border:0;border-radius:0;background:#000;overflow:hidden;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .ov{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:24px 62px calc(10px + env(safe-area-inset-bottom)) 10px;
   background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));display:flex;flex-direction:column;gap:8px}
 .ov-row{display:flex;align-items:center;gap:8px}
@@ -325,6 +325,17 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .skip-flash span{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
 .skip-flash.show{animation:skipflash 1.2s ease-out}
 .skip-flash.hold{opacity:1;animation:none}
+#view-home.cropping .ov,#view-home.cropping .to-classify{opacity:0;pointer-events:none}
+#view-home.cropping #feed{overflow:hidden}
+.crop-layer{position:absolute;inset:0;z-index:6;touch-action:none}
+.crop-box{position:absolute;border:2px dashed #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
+.crop-ed{position:absolute;left:0;right:0;bottom:0;z-index:7;padding:12px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(0,0,0,.7);color:#fff;display:flex;flex-direction:column;gap:10px}
+.crop-ed .ov-row{flex-wrap:wrap}
+.crop-ed .ov-btn{min-height:44px;padding:6px 14px;border-radius:999px;font-size:16px;font-weight:800;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff}
+.crop-ed .ov-btn.on{background:rgba(29,155,240,.85);border-color:transparent}
+.crop-ed .grow{flex:1}
+.crop-ed .crop-hint,.crop-ed .crop-times{font-size:16px;font-variant-numeric:tabular-nums}
+.crop-ed input[type=range]{width:100%;min-height:44px}
 @keyframes skipflash{0%{opacity:1}75%{opacity:1}100%{opacity:0}}
 .embed-fallback .diag-open{margin-top:14px;min-height:44px;padding:6px 18px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-size:17px}
 .diag-pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:17px;line-height:1.5;margin:0 0 12px}
@@ -552,6 +563,34 @@ function cleanTags(list){
   return out;
 }
 
+/* 裁畫面：留下影片畫面的哪一塊（0～1 的比例）；裁時間：只播開始～結束（秒）。只影響這邊怎麼播，不改 X 上的原檔 */
+function cleanCrop(c){
+  if(!c || typeof c!=="object") return null;
+  var r = function(x){ return Math.round(x*10000)/10000; };
+  var x = Number(c.x), y = Number(c.y), w = Number(c.w), h = Number(c.h);
+  if(![x,y,w,h].every(isFinite)) return null;
+  x = Math.max(0, Math.min(1, x)); y = Math.max(0, Math.min(1, y));
+  w = Math.min(w, 1-x); h = Math.min(h, 1-y);
+  if(w < 0.05 || h < 0.05) return null;
+  if(x < 0.001 && y < 0.001 && w > 0.999 && h > 0.999) return null;   // 整個畫面＝沒裁
+  return {x:r(x), y:r(y), w:r(w), h:r(h)};
+}
+function cleanTrim(t){
+  if(!t || typeof t!=="object") return null;
+  var st = Number(t.s)||0, e = t.e==null ? 0 : Number(t.e);
+  if(!isFinite(st) || !isFinite(e) || st < 0 || st > 36000 || e < 0 || e > 36000) return null;
+  if(e && e < st + 0.5) return null;
+  if(!e && st < 0.05) return null;
+  var o = {s:Math.round(st*10)/10};
+  if(e) o.e = Math.round(e*10)/10;
+  return o;
+}
+function trimLen(post){
+  var d = cleanDuration(post && post.duration), t = post && post.trim;
+  if(!t) return d;
+  var e = t.e || d;
+  return e > (t.s||0) ? Math.round((e-(t.s||0))*10)/10 : d;
+}
 function cleanPost(p){
   if(!p || typeof p!=="object") return null;
   var parsed = extractPosts(p.url||"")[0];
@@ -567,6 +606,8 @@ function cleanPost(p){
   ["videoUrl","posterUrl","photoUrl"].forEach(function(k){ if(isHttpsUrl(p[k])) out[k] = p[k]; });
   if((out.videoUrl || out.photoUrl) && p.mediaQ===MEDIA_Q) out.mediaQ = MEDIA_Q;
   if(p.turn===0 || p.turn===90 || p.turn===180 || p.turn===270) out.turn = p.turn;   // 自己按「旋轉」選的角度，永久記住
+  var crop = cleanCrop(p.crop); if(crop) out.crop = crop;
+  var trim = cleanTrim(p.trim); if(trim) out.trim = trim;
   var clips = cleanClips(p.clips);
   if(clips.length > 1) out.clips = clips;
   if(Array.isArray(p.noClip)){
@@ -1087,7 +1128,7 @@ return {
   normalizeState:normalizeState, intakeText:intakeText, mergeBackup:mergeBackup,
   shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia, MEDIA_Q:MEDIA_Q,
   baseId:baseId, clipNo:clipNo, splitClips:splitClips, forgetClip:forgetClip,
-  failReason:failReason, isPlayable:isPlayable, BAD_RETRY:BAD_RETRY, parseVxMedia:parseVxMedia, wakeBad:wakeBad
+  cleanCrop:cleanCrop, cleanTrim:cleanTrim, trimLen:trimLen, failReason:failReason, isPlayable:isPlayable, BAD_RETRY:BAD_RETRY, parseVxMedia:parseVxMedia, wakeBad:wakeBad
 };
 })();
 if(typeof module!=="undefined" && module.exports) module.exports = XCore;
@@ -1099,7 +1140,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.14 網頁版";
+  var APP_VERSION = "V3.15 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1714,6 +1755,7 @@ function sectionHTML(p){
     '<button class="btn primary" type="button" data-act="submit-tag">新增</button></div>'+
     '<div class="ov-row ov-line"><div class="tagrow" aria-label="分類標籤">'+tagRowHTML(p)+'</div>'+
     '<button class="ov-btn" type="button" data-act="ov-rot">旋轉</button>'+
+    '<button class="ov-btn" type="button" data-act="ov-crop">裁切</button>'+
     '<button class="ov-btn" type="button" data-act="ov-del">刪除這支</button></div>'+
     '</div></section>';
 }
@@ -1898,6 +1940,8 @@ document.getElementById("feed").addEventListener("click", function(e){
   hideUi();
 });
 function bindOvActs(sec, post){
+  var cropBtn = sec.querySelector('[data-act="ov-crop"]');
+  if(cropBtn) cropBtn.addEventListener("click", function(){ openCrop(sec, post); });
   var rotBtn = sec.querySelector('[data-act="ov-rot"]');
   if(rotBtn) rotBtn.addEventListener("click", function(){
     var wrap = sec.querySelector("[data-embed]");
@@ -1973,7 +2017,7 @@ function viewEvent(c, now){
   var photo = c.wrap.querySelector("img.post-photo");
   var dwell = c.shownAt ? Math.min(MAX_DWELL, Math.max(0, (now - c.shownAt)/1000)) : 0;
   return {id:c.id, t:c.start, secs:(video && c.played>0) ? Math.min(MAX_DWELL, c.played) : dwell,
-    duration:post.duration||0, loops:c.loops, kind:photo?"still":"video",
+    duration:C.trimLen(post)||0, loops:c.loops, kind:photo?"still":"video",
     sound:c.sound, tag:c.tag, open:c.open};
 }
 function endView(){
@@ -2444,6 +2488,10 @@ function onV(v, type, fn){
   }
   v._h[type].push(fn);
 }
+function offV(v, type, fn){
+  var a = v._h && v._h[type], i = a ? a.indexOf(fn) : -1;
+  if(i >= 0) a.splice(i, 1);
+}
 function blessVideo(v){
   var wasMuted = v.muted;
   v.muted = true;
@@ -2482,9 +2530,13 @@ function clock(s){
   var h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
   return (h ? h+":"+(m<10?"0":"") : "")+m+":"+(x<10?"0":"")+x;
 }
-function seekMax(video){ var d = video.duration; return (isFinite(d) && d>0) ? Math.max(0, d-0.3) : 0; }
+function seekMax(video, post){
+  var d = video.duration;
+  if(post && post.trim && post.trim.e && (!isFinite(d) || post.trim.e < d)) d = post.trim.e;
+  return (isFinite(d) && d>0) ? Math.max(0, d-0.3) : 0;
+}
 function skipForward(wrap, video, secs, total){
-  var max = seekMax(video);
+  var max = seekMax(video, findPost(wrap.getAttribute("data-embed")));
   if(!max) return false;
   var from = video.currentTime || 0;
   var t = Math.min(max, from + secs);
@@ -2522,6 +2574,162 @@ function updateRotate(wrap){
     wrap.style.setProperty("--rot-w", wrap.clientHeight+"px");
     wrap.style.setProperty("--rot-h", wrap.clientWidth+"px");
   }
+  applyCrop(wrap, deg);
+}
+/* 影片在畫面上的位置：元素大小（轉 90／270 度時寬高對調）、影片內容在元素裡的範圍（等比縮放、上下或左右留黑） */
+function frameOf(wrap, v, deg){
+  var side = deg===90 || deg===270;
+  var W = side ? wrap.clientHeight : wrap.clientWidth, H = side ? wrap.clientWidth : wrap.clientHeight;
+  var vw = v.videoWidth, vh = v.videoHeight;
+  if(!W || !H || !vw || !vh) return null;
+  var k = Math.min(W/vw, H/vh), cw = vw*k, ch = vh*k;
+  return {W:W, H:H, cw:cw, ch:ch, ox:(W-cw)/2, oy:(H-ch)/2};
+}
+function cropPrefix(deg){ return (deg===90 || deg===270) ? "translate(-50%,-50%) rotate("+deg+"deg) " : deg===180 ? "rotate(180deg) " : ""; }
+/* 裁畫面：把留下的那塊放大到填滿（不改原檔，只是放大顯示） */
+function applyCrop(wrap, deg){
+  var v = wrap.querySelector("video.native-video");
+  if(!v) return;
+  var post = findPost(wrap.getAttribute("data-embed"));
+  var c = post && post.crop;
+  var f = c && wrap.dataset.editing!=="frame" ? frameOf(wrap, v, deg) : null;
+  if(!f){ v.style.transform = ""; return; }
+  var rx = f.ox + c.x*f.cw, ry = f.oy + c.y*f.ch, rw = c.w*f.cw, rh = c.h*f.ch;
+  var sc = Math.min(f.W/rw, f.H/rh);
+  var tx = (f.W/2 - (rx + rw/2))*sc, ty = (f.H/2 - (ry + rh/2))*sc;
+  v.style.transform = cropPrefix(deg)+"translate("+tx.toFixed(1)+"px,"+ty.toFixed(1)+"px) scale("+sc.toFixed(4)+")";
+}
+/* 螢幕上的一點 ↔ 影片畫面上的比例位置（0～1），轉過角度也算得對 */
+function screenToVideo(wrap, v, deg, X, Y){
+  var f = frameOf(wrap, v, deg);
+  if(!f) return null;
+  var r = wrap.getBoundingClientRect();
+  var sx = X - (r.left + r.width/2), sy = Y - (r.top + r.height/2);
+  var a = deg*Math.PI/180, cos = Math.round(Math.cos(a)), sin = Math.round(Math.sin(a));
+  var lx = sx*cos + sy*sin, ly = -sx*sin + sy*cos;
+  return {x:Math.max(0, Math.min(1, (lx + f.W/2 - f.ox)/f.cw)), y:Math.max(0, Math.min(1, (ly + f.H/2 - f.oy)/f.ch))};
+}
+function videoToScreen(wrap, v, deg, x, y){
+  var f = frameOf(wrap, v, deg);
+  if(!f) return null;
+  var r = wrap.getBoundingClientRect();
+  var lx = f.ox + x*f.cw - f.W/2, ly = f.oy + y*f.ch - f.H/2;
+  var a = deg*Math.PI/180, cos = Math.round(Math.cos(a)), sin = Math.round(Math.sin(a));
+  return {x:lx*cos - ly*sin + r.width/2, y:lx*sin + ly*cos + r.height/2};
+}
+/* ---------- 裁切：一顆按鈕，裡面選裁畫面或裁時間；每支各自永久記住 ---------- */
+function openCrop(sec, post){
+  var wrap = sec.querySelector("[data-embed]");
+  var v = wrap.querySelector("video.native-video");
+  if(!v){ toast("影片載入後才能裁切"); return; }
+  hideUi();
+  var home = document.getElementById("view-home");
+  home.classList.add("cropping");
+  var draft = {crop:post.crop ? JSON.parse(JSON.stringify(post.crop)) : null, trim:post.trim ? JSON.parse(JSON.stringify(post.trim)) : null};
+  var mode = "frame";
+  var layer = document.createElement("div"); layer.className = "crop-layer";
+  var box = document.createElement("div"); box.className = "crop-box"; box.hidden = true;
+  layer.appendChild(box);
+  var ed = document.createElement("div"); ed.className = "crop-ed";
+  ed.innerHTML =
+    '<div class="ov-row"><button class="ov-btn" type="button" data-mode="frame">裁畫面</button>'+
+    '<button class="ov-btn" type="button" data-mode="time">裁時間</button><span class="grow"></span>'+
+    '<button class="ov-btn" type="button" data-act="crop-clear">不裁</button>'+
+    '<button class="ov-btn on" type="button" data-act="crop-done">完成</button></div>'+
+    '<div class="crop-frame"><div class="crop-hint">用手指在影片上拉出要留的範圍</div></div>'+
+    '<div class="crop-time" hidden><input type="range" min="0" step="0.1" aria-label="影片位置">'+
+    '<div class="ov-row"><button class="ov-btn" type="button" data-act="trim-s">從這裡開始</button>'+
+    '<button class="ov-btn" type="button" data-act="trim-e">到這裡結束</button></div>'+
+    '<div class="crop-times"></div></div>';
+  wrap.appendChild(layer);
+  sec.appendChild(ed);
+  var range = ed.querySelector('input[type=range]');
+  var deg = function(){ return Number(wrap.dataset.deg||0); };
+  function dur(){ return isFinite(v.duration) && v.duration > 0 ? v.duration : (post.duration||0); }
+  function drawBox(){
+    var c = draft.crop;
+    var a = c && videoToScreen(wrap, v, deg(), c.x, c.y), b = c && videoToScreen(wrap, v, deg(), c.x+c.w, c.y+c.h);
+    if(!a || !b){ box.hidden = true; return; }
+    box.hidden = false;
+    box.style.left = Math.min(a.x,b.x)+"px"; box.style.top = Math.min(a.y,b.y)+"px";
+    box.style.width = Math.abs(b.x-a.x)+"px"; box.style.height = Math.abs(b.y-a.y)+"px";
+  }
+  function showTimes(){
+    var t = draft.trim || {};
+    ed.querySelector(".crop-times").textContent = "開始 "+clock(t.s||0)+" ・ 結束 "+clock(t.e||dur());
+  }
+  function setMode(m){
+    mode = m;
+    wrap.dataset.editing = m;
+    Array.prototype.forEach.call(ed.querySelectorAll("[data-mode]"), function(b){ b.classList.toggle("on", b.getAttribute("data-mode")===m); });
+    ed.querySelector(".crop-frame").hidden = m!=="frame";
+    ed.querySelector(".crop-time").hidden = m!=="time";
+    updateRotate(wrap);
+    if(m==="frame") drawBox(); else box.hidden = true;
+    if(m==="time"){ range.max = String(dur()); range.value = String(v.currentTime||0); showTimes(); }
+  }
+  var start = null;
+  function pt(e){ var t = e.touches && e.touches[0] || e.changedTouches && e.changedTouches[0] || e; return {x:t.clientX, y:t.clientY}; }
+  function down(e){
+    e.preventDefault(); e.stopPropagation();
+    if(mode!=="frame") return;
+    var p = pt(e); start = screenToVideo(wrap, v, deg(), p.x, p.y);
+  }
+  function move(e){
+    e.preventDefault(); e.stopPropagation();
+    if(mode!=="frame" || !start) return;
+    var p = pt(e), q = screenToVideo(wrap, v, deg(), p.x, p.y);
+    if(!q) return;
+    draft.crop = {x:Math.min(start.x,q.x), y:Math.min(start.y,q.y), w:Math.abs(q.x-start.x), h:Math.abs(q.y-start.y)};
+    drawBox();
+  }
+  function up(e){ e.preventDefault(); e.stopPropagation(); start = null; if(draft.crop && !C.cleanCrop(draft.crop)){ draft.crop = null; drawBox(); } }
+  layer.addEventListener("touchstart", down, {passive:false});
+  layer.addEventListener("touchmove", move, {passive:false});
+  layer.addEventListener("touchend", up, {passive:false});
+  layer.addEventListener("mousedown", down);
+  layer.addEventListener("mousemove", function(e){ if(start) move(e); });
+  layer.addEventListener("mouseup", up);
+  layer.addEventListener("click", function(e){ e.stopPropagation(); });
+  range.addEventListener("input", function(){ v._userSeekAt = Date.now(); try{ v.currentTime = Number(range.value); }catch(err){} });
+  var tick = function(){ if(mode==="time" && document.activeElement!==range) range.value = String(v.currentTime||0); };
+  onV(v, "timeupdate", tick);
+  Array.prototype.forEach.call(ed.querySelectorAll("[data-mode]"), function(b){
+    b.addEventListener("click", function(){ setMode(b.getAttribute("data-mode")); });
+  });
+  ed.querySelector('[data-act="trim-s"]').addEventListener("click", function(){
+    var t = draft.trim || {};
+    var at = Math.round((v.currentTime||0)*10)/10;
+    draft.trim = {s:at}; if(t.e && t.e > at + 0.5) draft.trim.e = t.e;
+    showTimes();
+  });
+  ed.querySelector('[data-act="trim-e"]').addEventListener("click", function(){
+    var t = draft.trim || {s:0};
+    var at = Math.round((v.currentTime||0)*10)/10;
+    if(at < (t.s||0) + 0.5){ toast("結束要在開始之後"); return; }
+    draft.trim = {s:t.s||0, e:at};
+    showTimes();
+  });
+  ed.querySelector('[data-act="crop-clear"]').addEventListener("click", function(){
+    if(mode==="frame"){ draft.crop = null; drawBox(); }
+    else { draft.trim = null; showTimes(); }
+  });
+  ed.querySelector('[data-act="crop-done"]').addEventListener("click", function(){
+    var c = C.cleanCrop(draft.crop), t = C.cleanTrim(draft.trim);
+    if(c) post.crop = c; else delete post.crop;
+    if(t) post.trim = t; else delete post.trim;
+    save();
+    closeCrop();
+    if(t && (v.currentTime < t.s || (t.e && v.currentTime >= t.e))){ v._userSeekAt = Date.now(); try{ v.currentTime = t.s; }catch(err){} }
+  });
+  function closeCrop(){
+    offV(v, "timeupdate", tick);
+    layer.remove(); ed.remove();
+    delete wrap.dataset.editing;
+    home.classList.remove("cropping");
+    updateRotate(wrap);
+  }
+  setMode("frame");
 }
 function updateAllRotate(){
   Array.prototype.forEach.call(document.querySelectorAll('#feed [data-embed]'), updateRotate);
@@ -2582,6 +2790,7 @@ function showNativeVideo(wrap, post){
   });
   onV(video, "loadedmetadata", function(){
     setLandscape(wrap, video);
+    if(post.trim && post.trim.s && video.currentTime < post.trim.s){ try{ video.currentTime = post.trim.s; }catch(e){} }
     var d = video.duration;
     dg(post.id, "video", "影片檔已載入（"+(isFinite(d)?Math.round(d)+" 秒":"長度不明")+"）");
     if(isFinite(d) && d>0.2 && Math.abs((post.duration||0)-d) > 0.5){ post.duration = Math.round(d*10)/10; save(); }
@@ -2590,11 +2799,16 @@ function showNativeVideo(wrap, post){
   onV(video, "timeupdate", function(){
     var c = current;
     var t = video.currentTime;
+    var tr = post.trim;
+    if(tr && wrap.dataset.editing!=="time"){   // 裁時間：只播開始～結束，播到結束就回開始
+      if(tr.e && t >= tr.e - 0.05){ try{ video.currentTime = tr.s||0; }catch(e){} }
+      else if(t < (tr.s||0) - 0.3){ video._userSeekAt = Date.now(); try{ video.currentTime = tr.s; }catch(e){} }
+    }
     if(!c || c.wrap!==wrap){ return; }
     if(Date.now() - (video._userSeekAt||0) < 500){ c.lastT = t; return; }   // 自己快轉，不算看完一輪
     if(c.lastT!=null){
       var d = t - c.lastT;
-      var dur = isFinite(video.duration) ? video.duration : 0;
+      var dur = (tr && tr.e) ? tr.e : (isFinite(video.duration) ? video.duration : 0);
       if(d>0 && d<1.5) c.played += d;
       else if(d < -0.5 && dur && c.lastT > dur*0.7){ c.loops++; c.played += Math.max(0, dur - c.lastT) + t; }
     }
