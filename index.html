@@ -444,8 +444,38 @@ var X_RE = /(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/(?:([A-Z
 
 function isHttpsUrl(u){ return typeof u==="string" && /^https:\/\/[^\s"'<>]+$/.test(u); }
 
+/* 一則有好幾支影片時拆成好幾張卡片：第 1 支用貼文編號，第 2 支起是「編號~2」「編號~3」… */
+var ID_RE = /^\d{5,25}(~[2-4])?$/;
+function baseId(id){ return String(id||"").split("~")[0]; }
+function clipNo(id){ var m = /~([2-4])$/.exec(String(id||"")); return m ? Number(m[1]) : 1; }
 function postUrl(author, id){
+  id = baseId(id);
   return author ? "https://x.com/"+author+"/status/"+id : "https://x.com/i/status/"+id;
+}
+/* 抓到一則的影片清單後，第 2 支起各開一張新卡片（還沒分類）；刪掉過的那支不會再長回來。回傳新開的卡片 */
+function splitClips(state, parent, clips){
+  var made = [];
+  if(!parent || clipNo(parent.id)!==1 || !Array.isArray(clips)) return made;
+  var skip = parent.noClip || [];
+  for(var n=2; n<=Math.min(4, clips.length); n++){
+    var c = clips[n-1], id = parent.id+"~"+n;
+    if(!c || !isHttpsUrl(c.v) || skip.indexOf(n)>=0 || findPost(state, id)) continue;
+    var p = {id:id, author:parent.author||"", url:postUrl(parent.author, parent.id), tags:[],
+      addedAt:(parent.addedAt||0) - (n-1), videoUrl:c.v, mediaQ:MEDIA_Q};
+    if(isHttpsUrl(c.p)) p.posterUrl = c.p;
+    if(cleanDuration(c.d)) p.duration = cleanDuration(c.d);
+    state.posts.push(p);
+    made.push(p);
+  }
+  return made;
+}
+/* 刪掉拆出來的某一支：記在第 1 支上，之後重抓時不再開回來 */
+function forgetClip(state, id){
+  var n = clipNo(id);
+  if(n===1) return;
+  var parent = findPost(state, baseId(id));
+  if(!parent) return;
+  parent.noClip = (parent.noClip||[]).filter(function(x){ return x!==n; }).concat([n]).sort();
 }
 
 function normTag(name){
@@ -522,7 +552,7 @@ function cleanPost(p){
   if(!p || typeof p!=="object") return null;
   var parsed = extractPosts(p.url||"")[0];
   var id = String(p.id || (parsed&&parsed.id) || "");
-  if(!/^\d{5,25}$/.test(id)) return null;
+  if(!ID_RE.test(id)) return null;
   var author = (typeof p.author==="string" && /^[A-Za-z0-9_]{1,15}$/.test(p.author)) ? p.author
     : (parsed && parsed.author) || "";
   var out = {
@@ -534,6 +564,10 @@ function cleanPost(p){
   if((out.videoUrl || out.photoUrl) && p.mediaQ===MEDIA_Q) out.mediaQ = MEDIA_Q;
   var clips = cleanClips(p.clips);
   if(clips.length > 1) out.clips = clips;
+  if(Array.isArray(p.noClip)){
+    var nc = p.noClip.filter(function(x, i, a){ return (x===2||x===3||x===4) && a.indexOf(x)===i; });
+    if(nc.length) out.noClip = nc.sort();
+  }
   var d = cleanDuration(p.duration);
   if(d) out.duration = d;
   var st = cleanStats(p.stats);
@@ -595,7 +629,7 @@ function cleanStats(s){
   return out;
 }
 function cleanWatching(w){
-  if(!w || typeof w!=="object" || !/^\d{5,25}$/.test(String(w.id||""))) return null;
+  if(!w || typeof w!=="object" || !ID_RE.test(String(w.id||""))) return null;
   return {
     id:String(w.id), t:num(w.t, 0, 1e14, 0), secs:num(w.secs, 0, 1e6, 0),
     duration:cleanDuration(w.duration), loops:Math.round(num(w.loops, 0, 1e4, 0)),
@@ -1029,6 +1063,7 @@ function applyArchive(state, now){
     if(p.archivedAt && now - p.archivedAt >= ARCHIVE.days*DAY){ deleted.push(p.id); return false; }
     return true;
   });
+  deleted.forEach(function(id){ forgetClip(state, id); });
   if(state.watching && deleted.indexOf(state.watching.id)!==-1) delete state.watching;
   var archived = autoArchiveCandidates(state);
   archived.forEach(function(id){ archivePost(findPost(state, id), "auto", now); });
@@ -1045,6 +1080,7 @@ return {
   extractPosts:extractPosts, newSinceCounts:newSinceCounts, findPost:findPost, ensureTag:ensureTag,
   normalizeState:normalizeState, intakeText:intakeText, mergeBackup:mergeBackup,
   shuffle:shuffle, homeOrder:homeOrder, pickMp4:pickMp4, parseFxMedia:parseFxMedia, MEDIA_Q:MEDIA_Q,
+  baseId:baseId, clipNo:clipNo, splitClips:splitClips, forgetClip:forgetClip,
   failReason:failReason, isPlayable:isPlayable, BAD_RETRY:BAD_RETRY, parseVxMedia:parseVxMedia, wakeBad:wakeBad
 };
 })();
@@ -1057,7 +1093,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.12 網頁版";
+  var APP_VERSION = "V3.13 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1271,6 +1307,8 @@ window.XBridge = {
 var state;
 try{ state = C.normalizeState(BOOT.state); }catch(e){ state = {posts:[], tags:[]}; }
 var bootFolded = state.watching ? C.foldWatching(state, Date.now()) : null;
+var bootSplit = 0;   // 上一版已經記下好幾支影片的：打開時拆成各自的卡片
+state.posts.slice().forEach(function(p){ if(p.clips) bootSplit += C.splitClips(state, p, p.clips).length; });
 var FEED_BATCH = 12;
 var filter = "all";
 var view = "home";
@@ -1672,12 +1710,14 @@ function sectionHTML(p){
     '<button class="ov-btn" type="button" data-act="ov-del">刪除這支</button></div>'+
     '</div></section>';
 }
-function mountSections(feed, ids){
+function mountSections(feed, ids, afterSec){
   var holder = document.createElement("div");
   holder.innerHTML = ids.map(findPost).filter(Boolean).map(sectionHTML).join("");
   var added = Array.prototype.slice.call(holder.children);
+  var anchor = afterSec || null;
   added.forEach(function(sec){
-    feed.appendChild(sec);
+    if(anchor){ anchor.parentNode.insertBefore(sec, anchor.nextSibling); anchor = sec; }
+    else feed.appendChild(sec);
     var post = findPost(sec.getAttribute("data-id"));
     if(!post) return;
     bindTagRow(sec, post);
@@ -1714,6 +1754,20 @@ document.getElementById("feed").addEventListener("click", function(e){
   var wrap = b.closest("[data-embed]");
   if(wrap) openDiag(wrap.getAttribute("data-embed"), wrap);
 });
+/* 剛拆出來的卡片：主頁上接在第 1 支後面，滑下去就看得到；分類頁也馬上列出來 */
+function placeClips(parent, made){
+  if(!made.length) return;
+  var ids = made.map(function(p){ return p.id; });
+  var at = homeOrder.indexOf(parent.id);
+  if(at >= 0){
+    var tail = homeOrder.slice(at+1).filter(function(x){ return ids.indexOf(x)<0; });
+    homeOrder = homeOrder.slice(0, at+1).concat(ids, tail);
+    var sec = document.querySelector('#feed .post[data-id="'+parent.id+'"]');
+    if(sec) mountSections(document.getElementById("feed"), ids, sec);
+  }
+  if(view==="classify") renderClassifyList();
+  renderFilters();
+}
 function appendMore(){
   var feed = document.getElementById("feed");
   if(!state.posts.length || !feed.querySelector(".post")) return;
@@ -1814,6 +1868,7 @@ function bindOvActs(sec, post){
     var id = post.id;
     if(armedOvDelete===id){
       armedOvDelete = null;
+      C.forgetClip(state, id);
       state.posts = state.posts.filter(function(p){ return p.id!==id; });
       homeOrder = homeOrder.filter(function(x){ return x!==id; });
       hideUi();
@@ -1956,6 +2011,7 @@ function renderClassifyList(){
     var delBtn = item.querySelector('[data-act="del"]');
     delBtn.addEventListener("click", function(){
       if(armedDelete===id){
+        C.forgetClip(state, id);
         state.posts = state.posts.filter(function(p){return p.id!==id;});
         homeOrder = homeOrder.filter(function(x){return x!==id;});
         armedDelete = null; save(); render(); toast("已刪除");
@@ -2113,11 +2169,20 @@ function fetchFxViaScript(id){
       clearTimeout(timer);
       if(r && r.ok) resolve(r.data); else reject(new Error((r&&r.error)||"bridge fail"));
     };
-    send({type:"fx", id:id});
+    send({type:"fx", id:id});   // id 已經是貼文編號（拆出來的第 2 支起也是抓同一則）
   });
 }
+/* 拆出來的第 n 支：從整則的影片清單裡拿第 n 支 */
+function clipOf(m, id){
+  var n = C.clipNo(id);
+  if(!m || n===1) return m;
+  var c = m.clips && m.clips[n-1];
+  if(!c) return m.videoWithheld ? m : null;
+  return {videoUrl:c.v, posterUrl:c.p||"", photoUrl:"", author:m.author, duration:c.d||0};
+}
 function applyMedia(post, data, vx, needVideo){
-  var m = vx ? C.parseVxMedia(data) : C.parseFxMedia(data);
+  var whole = vx ? C.parseVxMedia(data) : C.parseFxMedia(data);
+  var m = clipOf(whole, post.id);
   if(m && !m.videoUrl && needVideo) m.videoWithheld = needVideo;   // 前一個服務說這則有影片：只拿到照片不算數
   if(m && m.videoWithheld){ var w = new Error("video withheld"); w.withheld = m.videoWithheld; throw w; }
   if(!m){
@@ -2135,6 +2200,7 @@ function applyMedia(post, data, vx, needVideo){
   if(m.photoUrl) post.photoUrl = m.photoUrl;
   if(m.duration && !post.duration) post.duration = m.duration;
   if(!post.author && m.author){ post.author = m.author; post.url = C.postUrl(m.author, post.id); }
+  if(whole && whole.clips) placeClips(post, C.splitClips(state, post, whole.clips));
   delete mediaFailAt[post.id];
   save();
   return post;
@@ -2174,12 +2240,12 @@ function nextThumb(){
 }
 function refetchPoster(post){
   var take = function(m){ if(m && m.posterUrl){ post.posterUrl = m.posterUrl; save(); } return post; };
-  return fetchFxDirect(post.id).then(function(d){
-    var m = C.parseFxMedia(d);
+  return fetchFxDirect(C.baseId(post.id)).then(function(d){
+    var m = clipOf(C.parseFxMedia(d), post.id);
     if(!m || !m.posterUrl) throw new Error("no poster");
     return take(m);
   }).catch(function(){
-    return fetchVxDirect(post.id).then(function(d){ return take(C.parseVxMedia(d)); });
+    return fetchVxDirect(C.baseId(post.id)).then(function(d){ return take(clipOf(C.parseVxMedia(d), post.id)); });
   });
 }
 function markBadInList(post){
@@ -2203,18 +2269,18 @@ function fetchMedia(post){
   if(mediaPromises[post.id]) return mediaPromises[post.id];
   var id = post.id, firstErr = null;
   dg(id, "fxDirect", "抓取中…");
-  var p = fetchFxDirect(id)
+  var p = fetchFxDirect(C.baseId(id))
     .then(function(d){ dg(id, "fxDirect", "成功"); return applyMediaDiag(post, d, "fxDirect"); },
           function(e){ dg(id, "fxDirect", "失敗："+errText(e)); throw e; })
     .catch(function(e){ firstErr = e; throw e; })
     .catch(function(){
       dg(id, "vxDirect", "抓取中…");
-      return fetchVxDirect(id).then(function(d){ dg(id, "vxDirect", "成功"); return applyMediaDiag(post, d, "vxDirect", firstErr && firstErr.withheld); },
+      return fetchVxDirect(C.baseId(id)).then(function(d){ dg(id, "vxDirect", "成功"); return applyMediaDiag(post, d, "vxDirect", firstErr && firstErr.withheld); },
         function(e){ dg(id, "vxDirect", "失敗："+errText(e)); throw e; });
     })
     .catch(function(){
       dg(id, "fxScript", "抓取中…");
-      return fetchFxViaScript(id).then(function(d){ dg(id, "fxScript", "成功"); return applyMediaDiag(post, d, "fxScript"); },
+      return fetchFxViaScript(C.baseId(id)).then(function(d){ dg(id, "fxScript", "成功"); return applyMediaDiag(post, d, "fxScript"); },
         function(e){ dg(id, "fxScript", "失敗："+errText(e)); throw e; });
     })
     .catch(function(err){
@@ -2476,7 +2542,7 @@ function showIframeFallback(wrap, post){
   delete wrap.dataset.loading;
   var frame = document.createElement("iframe");
   frame.className = "embed-frame";
-  frame.src = "https://platform.twitter.com/embed/Tweet.html?id="+encodeURIComponent(post.id)+"&theme=dark&dnt=true";
+  frame.src = "https://platform.twitter.com/embed/Tweet.html?id="+encodeURIComponent(C.baseId(post.id))+"&theme=dark&dnt=true";
   frame.title = "X 影片"+(post.author ? " @"+post.author : "");
   frame.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
   frame.setAttribute("allowfullscreen", "");
@@ -2581,7 +2647,7 @@ function unloadAllEmbeds(){
 document.getElementById("search").addEventListener("input", function(){ query = this.value; renderClassifyList(); });
 
 render();
-if(bootFolded!==null) save();
+if(bootFolded!==null || bootSplit) save();
 if(BOOT.queue && BOOT.queue.length) prefetchMedia(BOOT.queue);
 })();
 </script>
