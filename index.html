@@ -292,6 +292,7 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .setup-steps{margin:0 0 16px;padding-left:24px;font-size:18px}
 .setup-steps li{margin:10px 0}
 .item-btns{display:flex;flex-direction:column;gap:8px}
+.x-link{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}
 .arc-btn{min-width:44px;min-height:44px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:16px;font-weight:700;padding:8px 12px;white-space:nowrap}
 .embed-fallback .diag-last{margin-top:8px;font-size:16px;color:var(--warn)}
 /* 看影片畫面：影片撐滿；長按才出現的標籤列和按鈕疊在底部 */
@@ -314,13 +315,16 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .ov .ov-btn{min-height:44px;padding:6px 14px;border-radius:999px;font-size:16px;font-weight:800;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;flex:none}
 .ov .ov-btn.armed{background:var(--danger);border-color:var(--danger)}
 #view-home .embed-wrap,.native-video{touch-action:manipulation}
-#view-home .embed-wrap.rot .native-video{inset:auto;top:50%;left:50%;width:var(--rot-w,100vh);height:var(--rot-h,100vw);transform:translate(-50%,-50%) rotate(90deg)}
-#view-home .embed-wrap.rot .skip-flash{transform:translate(-50%,-50%) rotate(90deg)}
+#view-home .embed-wrap.rot .native-video{inset:auto;top:50%;left:50%;width:var(--rot-w,100vh);height:var(--rot-h,100vw);transform:translate(-50%,-50%) rotate(var(--rot-deg,90deg))}
+#view-home .embed-wrap.rot .skip-flash{transform:translate(-50%,-50%) rotate(var(--rot-deg,90deg))}
+#view-home .embed-wrap.r180 .native-video{transform:rotate(180deg)}
+#view-home .embed-wrap.r180 .skip-flash{transform:translate(-50%,-50%) rotate(180deg)}
 .skip-flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:10px 20px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:20px;font-weight:800;opacity:0;pointer-events:none;
   border-radius:16px;display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap}
 .skip-flash b{font-size:22px}
 .skip-flash span{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
 .skip-flash.show{animation:skipflash 1.2s ease-out}
+.skip-flash.hold{opacity:1;animation:none}
 @keyframes skipflash{0%{opacity:1}75%{opacity:1}100%{opacity:0}}
 .embed-fallback .diag-open{margin-top:14px;min-height:44px;padding:6px 18px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-size:17px}
 .diag-pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:17px;line-height:1.5;margin:0 0 12px}
@@ -562,6 +566,7 @@ function cleanPost(p){
   };
   ["videoUrl","posterUrl","photoUrl"].forEach(function(k){ if(isHttpsUrl(p[k])) out[k] = p[k]; });
   if((out.videoUrl || out.photoUrl) && p.mediaQ===MEDIA_Q) out.mediaQ = MEDIA_Q;
+  if(p.turn===0 || p.turn===90 || p.turn===180 || p.turn===270) out.turn = p.turn;   // 自己按「旋轉」選的角度，永久記住
   var clips = cleanClips(p.clips);
   if(clips.length > 1) out.clips = clips;
   if(Array.isArray(p.noClip)){
@@ -586,8 +591,8 @@ function cleanPost(p){
 /* ---------- 播不了的影片：記下原因，主頁自動跳過，分類頁標出來讓你刪 ---------- */
 var BAD_KINDS = ["gone","private","nomedia","fail","temp"];
 var BAD_RETRY = 10*60*1000;     // 抓不到：10 分鐘後再試
-var BAD_GIVEUP = 3;             // 連續 3 次抓不到：改成隔天再試
-var BAD_RETRY_LONG = 24*60*60*1000;
+var BAD_GIVEUP = 3;             // （舊版：連續 3 次就排到隔天；現在不排隔天，每次打開和每 10 分鐘都會再試）
+var BAD_WAKE_MIN = 60*1000;   // 別支剛抓成功時，1 分鐘前以上失敗的那些馬上再試
 /* 抓影片的服務說「找不到」不一定是真的（X 上可能還在），所以每一種都會再試，不會永遠標成壞的 */
 function failReason(err, prev){
   err = err || {};
@@ -601,13 +606,14 @@ function failReason(err, prev){
   var kind = err.withheld ? "temp" : err.noMedia ? "nomedia" : (st===404 || msg==="NOT_FOUND") ? "gone"
     : (st===401 || st===403 || msg==="PRIVATE_TWEET") ? "private" : "temp";
   var n = (prev && prev.n ? prev.n : 0) + 1;
-  if(n >= BAD_GIVEUP) return {kind:"fail", why:base+"，已連續 "+n+" 次，明天自動再試", n:n};
-  return {kind:kind, why:base+"，10 分鐘後自動再試", n:n};
+  if(err.second) base += "；第二個服務"+err.second;
+  var tail = n > 1 ? "，已試 "+n+" 次" : "";
+  return {kind:n >= BAD_GIVEUP ? "fail" : kind, why:base+tail+"，每次打開和每 10 分鐘自動再試", n:n};
 }
 function isPlayable(post, now){
   var b = post && post.bad;
   if(!b) return true;
-  var wait = (b.kind==="fail" || (b.n||1) >= BAD_GIVEUP) ? BAD_RETRY_LONG : BAD_RETRY;
+  var wait = BAD_RETRY;
   return (now||Date.now()) - b.at >= wait;
 }
 
@@ -856,9 +862,9 @@ function wakeBad(state, exceptId, now){
   (state.posts||[]).forEach(function(p){
     var b = p.bad;
     if(!b || p.id===exceptId || b.kind==="nomedia" || b.kind==="private") return;
-    if(now - (b.at||0) < BAD_RETRY) return;      // 剛剛才失敗的不重試，免得一直抓
+    if(now - (b.at||0) < BAD_WAKE_MIN) return;   // 剛剛才失敗的不重試，免得一直抓
     if(isPlayable(p, now)) return;
-    b.at = now - BAD_RETRY_LONG; n++;
+    b.at = now - BAD_RETRY; n++;
   });
   return n;
 }
@@ -892,15 +898,15 @@ function viewPoints(ev){
   else if(ratio >= 0.9 || loops>=1) pts = 1;                        // 看完
   else if(ratio >= 0.35) pts = -0.2;                                // 看一半左右：普通
   else pts = -0.5;                                                  // 看一下就走
-  var strong = (ev.sound?1:0) + (ev.tag?1:0) + (ev.open?1:0);       // 開聲音、加標籤、點開原貼文
+  var strong = (ev.sound?1:0) + (ev.open?1:0);                       // 開聲音、點開原貼文（有分類的那次整個不算分）
   pts += 2*strong;
   return {pts:Math.min(5, pts), ratio:Math.min(9.99, ratio), secs:secs};
 }
 
-/* 記一次觀看。滑過去不到 0.5 秒、也沒有任何動作的不記。回傳這次的分數或 null。 */
+/* 記一次觀看。滑過去不到 0.5 秒、也沒有任何動作的不記；這次有分類（加或拿掉標籤）的整次不算分，分完快速滑走也不扣分。回傳這次的分數或 null。 */
 function recordView(post, ev, now){
-  if(!post) return null;
-  var strong = ev.sound || ev.tag || ev.open;
+  if(!post || ev.tag) return null;
+  var strong = ev.sound || ev.open;
   if(num(ev.secs,0,1e6,0) < REC.passSecs && !strong && !ev.loops) return null;
   var r = viewPoints(ev);
   var s = post.stats || {v:0, p:0, w:0, l:0, h:[]};
@@ -1093,7 +1099,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.13 網頁版";
+  var APP_VERSION = "V3.14 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1707,6 +1713,7 @@ function sectionHTML(p){
     '<div class="newtag-row" hidden><input type="text" placeholder="新增分類，例：鍬形蟲" aria-label="新增分類" enterkeyhint="done">'+
     '<button class="btn primary" type="button" data-act="submit-tag">新增</button></div>'+
     '<div class="ov-row ov-line"><div class="tagrow" aria-label="分類標籤">'+tagRowHTML(p)+'</div>'+
+    '<button class="ov-btn" type="button" data-act="ov-rot">旋轉</button>'+
     '<button class="ov-btn" type="button" data-act="ov-del">刪除這支</button></div>'+
     '</div></section>';
 }
@@ -1729,23 +1736,51 @@ function mountSections(feed, ids, afterSec){
   });
   return added;
 }
-/* 長按影片 0.7 秒：叫出標籤、＋、刪除、☰ */
+/* 長按影片 0.7 秒：叫出標籤、＋、刪除、☰
+   按住 0.2 秒以上（還沒到 0.7 秒）就往右拉：3 倍速，放開回原速；橫影片轉 90 度時，影片的「右」是螢幕往下 */
+var FAST_HOLD = 200, FAST_DRAG = 24, FAST_RATE = 3;
 function bindLongPress(sec, post){
   var wrap = sec.querySelector("[data-embed]");
-  var timer = null, sx = 0, sy = 0;
+  var timer = null, sx = 0, sy = 0, downAt = 0, fast = null, moved = false;
   function cancel(){ clearTimeout(timer); timer = null; }
+  function endFast(){
+    if(!fast) return;
+    var v = fast; fast = null;
+    v.playbackRate = 1;
+    var f = wrap.querySelector(".skip-flash");
+    if(f) f.classList.remove("hold");
+  }
   wrap.addEventListener("touchstart", function(e){
     var t = e.touches && e.touches[0];
     sx = t ? t.clientX : 0; sy = t ? t.clientY : 0;
-    cancel();
+    downAt = Date.now(); moved = false;
+    cancel(); endFast();
+    if(e.touches && e.touches.length > 1) return;
     timer = setTimeout(function(){ timer = null; showUi(); }, 700);
   }, {passive:true});
   wrap.addEventListener("touchmove", function(e){
     var t = e.touches && e.touches[0];
-    if(!t || Math.abs(t.clientX-sx) > 10 || Math.abs(t.clientY-sy) > 10) cancel();
-  }, {passive:true});
-  wrap.addEventListener("touchend", cancel);
-  wrap.addEventListener("touchcancel", cancel);
+    if(!t) return;
+    if(fast){ e.preventDefault(); return; }    // 3 倍速中：手指怎麼動都不滑到別支
+    var dx = t.clientX-sx, dy = t.clientY-sy;
+    if(moved || (Math.abs(dx) <= 10 && Math.abs(dy) <= 10)) return;
+    var deg = Number(wrap.dataset.deg||0);   // 影片轉了幾度，「往右」就跟著轉
+    var along = deg===90 ? dy : deg===180 ? -dx : deg===270 ? -dy : dx;
+    var across = (deg===90 || deg===270) ? dx : dy;
+    var held = timer && Date.now()-downAt >= FAST_HOLD;
+    if(held && along >= FAST_DRAG && Math.abs(across) < along){
+      var v = wrap.querySelector("video.native-video");
+      if(v && !v.paused){
+        cancel(); e.preventDefault();
+        fast = v; v.playbackRate = FAST_RATE;
+        holdFlash(wrap, FAST_RATE+"×");
+        return;
+      }
+    }
+    if(Math.abs(along) > FAST_DRAG || Math.abs(across) > 10 || !held){ moved = true; cancel(); }
+  }, {passive:false});
+  wrap.addEventListener("touchend", function(){ cancel(); endFast(); });
+  wrap.addEventListener("touchcancel", function(){ cancel(); endFast(); });
   wrap.addEventListener("contextmenu", function(e){ e.preventDefault(); showUi(); });
 }
 document.getElementById("feed").addEventListener("click", function(e){
@@ -1863,6 +1898,13 @@ document.getElementById("feed").addEventListener("click", function(e){
   hideUi();
 });
 function bindOvActs(sec, post){
+  var rotBtn = sec.querySelector('[data-act="ov-rot"]');
+  if(rotBtn) rotBtn.addEventListener("click", function(){
+    var wrap = sec.querySelector("[data-embed]");
+    post.turn = (turnOf(wrap) + 90) % 360;
+    save();
+    updateRotate(wrap);
+  });
   var del = sec.querySelector('[data-act="ov-del"]');
   if(del) del.addEventListener("click", function(){
     var id = post.id;
@@ -1987,9 +2029,9 @@ function renderClassifyList(){
       '<div class="score-line">推薦分數 '+C.displayScore(scores[p.id]?scores[p.id].total:0)+
         ((p.stats&&p.stats.v)?'（看過 '+p.stats.v+' 次）':'（還沒看過）')+'</div>'+
       (p.archivedAt ? '<div class="score-line">'+(p.archivedBy==="manual"?"手動封存":"分數墊底自動封存")+'於 '+fmtDate(p.archivedAt)+'，'+fmtDate(C.archiveDeleteAt(p))+' 刪除</div>' : '')+
-      (p.bad ? '<div class="bad-line">播不了：'+esc(p.bad.why)+'。點這張卡片可以馬上再試</div>' : '')+
+      (p.bad ? '<div class="bad-line">'+esc(badText(p))+'</div>' : '')+
       '<div class="ltags">'+tags+'</div></span></button>'+
-      '<div class="item-btns"><button class="arc-btn" type="button" data-act="arc">'+(p.archivedAt?"移回":"封存")+'</button>'+
+      '<div class="item-btns">'+(p.bad ? xLinkHTML(p) : '')+'<button class="arc-btn" type="button" data-act="arc">'+(p.archivedAt?"移回":"封存")+'</button>'+
       '<button class="del-btn" type="button" data-act="del">刪除</button></div></div>';
   }).join("");
   fillThumbs(posts);
@@ -2248,21 +2290,43 @@ function refetchPoster(post){
     return fetchVxDirect(C.baseId(post.id)).then(function(d){ return take(clipOf(C.parseVxMedia(d), post.id)); });
   });
 }
+function badText(p){ return "播不了："+p.bad.why+"。點這張卡片可以馬上再試，或按「去 X 找」看原貼文"; }
+function xLinkHTML(p){
+  return '<a class="arc-btn x-link" href="'+esc(p.url || C.postUrl(p.author, p.id))+'" target="_blank" rel="noopener noreferrer">去 X 找</a>';
+}
 function markBadInList(post){
   if(!post.bad) return;
-  var item = document.querySelector('#classify-list .list-item[data-id="'+(window.CSS&&CSS.escape?CSS.escape(post.id):post.id)+'"] .list-text');
-  if(!item || item.querySelector(".bad-line")) return;
-  var d = document.createElement("div"); d.className = "bad-line";
-  d.textContent = "播不了："+post.bad.why+"。點這張卡片可以馬上再試";
-  item.insertBefore(d, item.querySelector(".ltags"));
+  var row = document.querySelector('#classify-list .list-item[data-id="'+(window.CSS&&CSS.escape?CSS.escape(post.id):post.id)+'"]');
+  var item = row && row.querySelector(".list-text");
+  if(!item) return;
+  var d = item.querySelector(".bad-line");
+  if(!d){ d = document.createElement("div"); d.className = "bad-line"; item.insertBefore(d, item.querySelector(".ltags")); }
+  d.textContent = badText(post);
+  var btns = row.querySelector(".item-btns");
+  if(btns && !btns.querySelector(".x-link")) btns.insertAdjacentHTML("afterbegin", xLinkHTML(post));
 }
+/* 播不了的：每次打開 app 先全部再試一次，之後每 10 分鐘再試（背景一次兩支） */
+var openTried = {};
+function retryBad(onOpen){
+  state.posts.forEach(function(p){
+    if(!p.bad || p.archivedAt || thumbQueue.indexOf(p.id)>=0) return;
+    if(onOpen ? openTried[p.id] : !C.isPlayable(p)) return;
+    openTried[p.id] = 1;
+    delete mediaFailAt[p.id];
+    thumbQueue.push(p.id);
+  });
+  nextThumb();
+}
+setInterval(function(){ retryBad(false); }, 10*60*1000);
 function setThumb(post){
   var src = post && thumbSrc(post);
   if(!src) return;
   var box = document.querySelector('#classify-list [data-thumb="'+(window.CSS&&CSS.escape?CSS.escape(post.id):post.id)+'"]');
   if(box && !box.firstChild){ var img = document.createElement("img"); img.alt = ""; img.src = src; box.appendChild(img); }
   var line = box && !post.bad && box.parentNode && box.parentNode.querySelector(".bad-line");
-  if(line) line.remove();   // 再抓成功了：拿掉「播不了」
+  if(line) line.remove();   // 再抓成功了：拿掉「播不了」和「去 X 找」
+  var xl = box && !post.bad && box.closest && box.closest(".list-item") && box.closest(".list-item").querySelector(".x-link");
+  if(xl) xl.remove();
 }
 function fetchMedia(post){
   if(hasMedia(post)) return Promise.resolve(post);
@@ -2276,7 +2340,7 @@ function fetchMedia(post){
     .catch(function(){
       dg(id, "vxDirect", "抓取中…");
       return fetchVxDirect(C.baseId(id)).then(function(d){ dg(id, "vxDirect", "成功"); return applyMediaDiag(post, d, "vxDirect", firstErr && firstErr.withheld); },
-        function(e){ dg(id, "vxDirect", "失敗："+errText(e)); throw e; });
+        function(e){ dg(id, "vxDirect", "失敗："+errText(e)); if(firstErr) firstErr.second = secondText(e); throw e; });
     })
     .catch(function(){
       dg(id, "fxScript", "抓取中…");
@@ -2296,10 +2360,19 @@ function fetchMedia(post){
   mediaPromises[post.id] = p;
   return p;
 }
+/* 第二個服務（vxtwitter）的結果，寫進「播不了」的原因，看得出是兩邊都說沒有，還是連不上 */
+function secondText(e){
+  e = e || {};
+  if(e.withheld) return "也沒給影片檔";
+  if(Number(e.status)===404) return "也說找不到";
+  if(e.status) return "回了錯誤 "+e.status;
+  if(e.noMedia) return "也沒有影片或圖片";
+  return "連不上";
+}
 function wakeOthers(id){
-  if(!C.wakeBad(state, id)) return;
+  if(!C.wakeBad(state, id)) return;   // 別支抓成功＝服務恢復了：其他播不了的現在就再試
   save();
-  if(view==="classify"){ renderClassifyList(); }
+  retryBad(false);
 }
 function prefetchMedia(ids){
   var chain = Promise.resolve();
@@ -2393,8 +2466,17 @@ function soundUp(){
 }
 ["touchend","click"].forEach(function(n){ document.addEventListener(n, soundUp, true); });
 
-/* 點兩下快轉 5 秒，接著再點，累計秒數每下乘 3（5、15、45、135…）；快轉到結尾就停在結尾前，不會跳到下一支 */
-var SKIP_FIRST = 5, SKIP_FACTOR = 3, TAP_GAP = 450;
+/* 點兩下快轉 10 秒，接著再點：15 秒、之後每下 30 秒（最多 30）；快轉到結尾就停在結尾前，不會跳到下一支 */
+var SKIP_STEPS = [10, 15, 30], TAP_GAP = 450;
+function skipStep(n){ return SKIP_STEPS[Math.min(n, SKIP_STEPS.length-1)]; }
+function holdFlash(wrap, text){
+  var f = wrap.querySelector(".skip-flash");
+  if(!f){ f = document.createElement("div"); f.className = "skip-flash"; f.setAttribute("aria-hidden","true"); wrap.appendChild(f); }
+  f.innerHTML = "";
+  var big = document.createElement("b"); big.textContent = text;
+  f.appendChild(big);
+  f.classList.remove("show"); f.classList.add("hold");
+}
 function clock(s){
   s = Math.max(0, Math.floor(s||0));
   var h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
@@ -2415,7 +2497,7 @@ function skipForward(wrap, video, secs, total){
   var big = document.createElement("b"); big.textContent = "+"+total;
   var pos = document.createElement("span"); pos.textContent = clock(t)+" / "+clock(video.duration);
   f.appendChild(big); f.appendChild(pos);
-  f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
+  f.classList.remove("show","hold"); void f.offsetWidth; f.classList.add("show");
   return true;
 }
 /* ---------- 橫的影片：手機直拿時把影片轉 90 度鋪滿，手機往左轉躺平就是滿版；手機本來就橫著（沒鎖方向）就不轉 ---------- */
@@ -2423,22 +2505,33 @@ function setLandscape(wrap, video){
   wrap.dataset.land = (video.videoWidth > video.videoHeight) ? "1" : "";
   updateRotate(wrap);
 }
+/* 影片要轉幾度：自己按過「旋轉」的照記住的角度；沒按過的，橫影片在手機直拿時轉 90 度 */
+function turnOf(wrap){
+  var post = findPost(wrap.getAttribute("data-embed"));
+  if(post && typeof post.turn==="number") return post.turn;
+  return (wrap.dataset.land==="1" && window.innerHeight > window.innerWidth) ? 90 : 0;
+}
 function updateRotate(wrap){
-  var on = wrap.dataset.land==="1" && window.innerHeight > window.innerWidth && !!wrap.querySelector("video.native-video");
+  var deg = wrap.querySelector("video.native-video") ? turnOf(wrap) : 0;
+  var on = deg===90 || deg===270;
+  wrap.dataset.deg = String(deg);
   wrap.classList.toggle("rot", on);
+  wrap.classList.toggle("r180", deg===180);
+  wrap.style.setProperty("--rot-deg", deg+"deg");
   if(on){
     wrap.style.setProperty("--rot-w", wrap.clientHeight+"px");
     wrap.style.setProperty("--rot-h", wrap.clientWidth+"px");
   }
 }
 function updateAllRotate(){
-  Array.prototype.forEach.call(document.querySelectorAll('#feed [data-land="1"]'), updateRotate);
+  Array.prototype.forEach.call(document.querySelectorAll('#feed [data-embed]'), updateRotate);
 }
 window.addEventListener("resize", updateAllRotate);
 window.addEventListener("orientationchange", function(){ setTimeout(updateAllRotate, 300); });
 function showNativeVideo(wrap, post){
   wrap.innerHTML = "";
-  wrap.classList.remove("rot");
+  wrap.classList.remove("rot", "r180");
+  wrap.dataset.deg = "0";
   wrap.dataset.land = "";
   var video = takeVideoEl();
   video.muted = false;
@@ -2454,17 +2547,19 @@ function showNativeVideo(wrap, post){
   playBtn.hidden = true;
   wrap.appendChild(video);
   wrap.appendChild(playBtn);
+  updateRotate(wrap);
   markShown(wrap);
   trackLoaded(wrap);
   dg(post.id, "video", "建立播放器，等影片檔回應…");
   playBtn.addEventListener("click", function(){ playBtn.hidden = true; tryPlay(wrap, video, true); });
-  // 點一下：沒有作用（停住時才會開始播）；點兩下快轉 5 秒，連著再點累計乘 3
+  // 點一下：沒有作用（停住時才會開始播）；點兩下快轉 10 秒，連著再點 15、30、30…
   var lastTapAt = 0, chain = 0;
   onV(video, "click", function(){
     var now = Date.now();
     if(now - lastTapAt < TAP_GAP){
-      if(!chain){ chain = SKIP_FIRST; skipForward(wrap, video, SKIP_FIRST, chain); }
-      else{ var next = chain * SKIP_FACTOR; skipForward(wrap, video, next - chain, next); chain = next; }
+      var step = skipStep(chain);
+      skipForward(wrap, video, step, step);
+      chain++;
     }else chain = 0;
     lastTapAt = now;
     if(video.paused) tryPlay(wrap, video, true);
@@ -2649,6 +2744,7 @@ document.getElementById("search").addEventListener("input", function(){ query = 
 render();
 if(bootFolded!==null || bootSplit) save();
 if(BOOT.queue && BOOT.queue.length) prefetchMedia(BOOT.queue);
+retryBad(true);
 })();
 </script>
 </body>
