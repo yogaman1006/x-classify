@@ -1149,13 +1149,18 @@ function autoArchiveCandidates(state, scores){
     return a.id<b.id ? -1 : a.id>b.id ? 1 : 0;
   });
   return ranked.slice(0, slots).filter(function(p){
-    return !p.archivedAt && p.stats && p.stats.v >= ARCHIVE.minViews;
+    return !p.archivedAt && p.stats && p.stats.v >= ARCHIVE.minViews && p.tags && p.tags.length;   // 還沒分類的不自動封存
   }).map(function(p){ return p.id; });
 }
 
 /* 開 App 時做一次：先刪封存滿期的，再自動封存墊底的。回傳 {deleted:[id], archived:[id]} */
 function applyArchive(state, now){
   now = now || Date.now();
+  // 還沒分類、之前被自動封存的：移回主頁，先分完（自己按封存的不動）
+  var restored = [];
+  state.posts.forEach(function(p){
+    if(p.archivedAt && p.archivedBy!=="manual" && !(p.tags && p.tags.length)){ unarchivePost(p); restored.push(p.id); }
+  });
   var deleted = [];
   state.posts = state.posts.filter(function(p){
     if(p.archivedAt && now - p.archivedAt >= ARCHIVE.days*DAY){ deleted.push(p.id); return false; }
@@ -1165,7 +1170,7 @@ function applyArchive(state, now){
   if(state.watching && deleted.indexOf(state.watching.id)!==-1) delete state.watching;
   var archived = autoArchiveCandidates(state);
   archived.forEach(function(id){ archivePost(findPost(state, id), "auto", now); });
-  return {deleted:deleted, archived:archived};
+  return {deleted:deleted, archived:archived, restored:restored};
 }
 
 return {
@@ -1191,7 +1196,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.23 網頁版";
+  var APP_VERSION = "V3.24 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
