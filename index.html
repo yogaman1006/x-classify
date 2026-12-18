@@ -274,9 +274,6 @@ code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16p
 nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 #view-home{flex:1;min-height:0;display:flex;flex-direction:column}
 #view-classify{flex:1;min-height:0;overflow-y:auto;padding-bottom:24px}
-.pending-summary{margin:4px 16px 12px;width:calc(100% - 32px);min-height:72px;border-radius:18px;padding:12px 18px;display:flex;align-items:center;gap:14px;text-align:left;background:rgba(245,179,1,.13);border:1px solid var(--warn);color:var(--text);font-size:20px;font-weight:800}
-.pending-summary .num{font-size:34px;color:var(--warn);font-weight:900}
-.pending-summary small{display:block;color:var(--muted);font-size:16px;font-weight:600}
 .classify-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 16px 6px}
 .classify-actions .btn{min-height:60px;font-size:18px}
 .classify-section{padding:8px 16px 0}
@@ -405,10 +402,6 @@ body.sharp #view-home .native-video{filter:url(#sharpen)}
       </div>
     </details>
   </div>
-  <button class="pending-summary" id="pending-summary" type="button">
-    <span class="num" id="pending-num">0</span>
-    <span>支待分類<small>點此只看待分類清單</small></span>
-  </button>
   <div class="filters" id="filters" aria-label="分類篩選"></div>
   <div class="classify-section">
     <h2 id="list-title">清單</h2>
@@ -1577,7 +1570,7 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function
 document.getElementById("tab-home").addEventListener("click", function(){ switchView("home"); });
 document.getElementById("tab-classify").addEventListener("click", function(){ switchView("classify"); });
 document.getElementById("to-classify").addEventListener("click", function(){ switchView("classify"); });
-document.getElementById("pending-summary").addEventListener("click", function(){ filter="untagged"; renderFilters(); renderClassifyList(); });
+/* 「N 支待分類」大卡片已拿掉：要只看待分類，點篩選列的「待分類」 */
 document.getElementById("btn-paste").addEventListener("click", function(){ openSheet("paste-scrim"); });
 document.getElementById("btn-do-paste").addEventListener("click", function(){
   var text = document.getElementById("paste-text").value;
@@ -1779,7 +1772,7 @@ function renderFilters(){
   badge.hidden = un===0;
   badge.textContent = un;
   document.getElementById("counts").innerHTML = "待分類 <b>"+un+"</b> · 共 "+activePosts().length+" 支";
-  document.getElementById("pending-num").textContent = un;
+
   if(view==="classify") renderClassifyList();
 }
 function visiblePosts(){
