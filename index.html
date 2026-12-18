@@ -337,6 +337,17 @@ body.sharp #view-home .native-video{filter:url(#sharpen)}
 #view-home .post.pin-ui .ov{opacity:1;pointer-events:auto}
 #view-home.cropping .ov,#view-home.cropping .to-classify,#view-home.cropping .post.pin-ui .ov{opacity:0;pointer-events:none}
 #view-home.cropping #feed{overflow:hidden}
+/* 看影片時整頁捲動（不是框裡捲），這樣「顯示網頁」和 Safari 的上下框滑動時會縮起來，畫面更滿。
+   --vis-h 是現在看得到的高度；框還沒縮時，標籤列和裁切按鈕往上移到框上面 */
+html.doc{height:auto;scroll-snap-type:y mandatory}
+html.doc.lock{overflow:hidden}
+body.doc{height:auto;min-height:100%;overflow:visible;display:block}
+body.doc #feed{height:auto;overflow:visible;scroll-snap-type:none}
+body.doc #view-home .post{height:100vh}
+body.doc #view-home .empty{height:auto;min-height:100vh}
+body.doc .to-classify,body.doc .clip-pill{position:fixed}
+body.doc #view-home .ov,body.doc #view-home .crop-ed{bottom:calc(100vh - var(--vis-h,100vh))}
+body.doc #view-home .embed-wrap.framing{bottom:calc(var(--ed-h,190px) + 100vh - var(--vis-h,100vh))}
 .crop-layer{position:absolute;inset:0;z-index:6;touch-action:none}
 #view-home .embed-wrap.framing{inset:calc(16px + env(safe-area-inset-top)) 22px var(--ed-h,190px) 22px}
 .crop-box{position:absolute;border:1px solid rgba(255,255,255,.9);box-shadow:0 0 0 9999px rgba(0,0,0,.5);pointer-events:none;box-sizing:border-box}
@@ -1173,7 +1184,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.19 網頁版";
+  var APP_VERSION = "V3.20 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1429,13 +1440,25 @@ function toast(msg, ms){
   toastTimer = setTimeout(function(){ t.classList.remove("show"); }, ms || 2600);
 }
 
+/* ---------- 主頁整頁捲動 ---------- */
+function fTop(){ return window.pageYOffset || document.documentElement.scrollTop || 0; }
+function fSetTop(y){ try{ window.scrollTo(0, y); }catch(e){ document.documentElement.scrollTop = y; } }
+function fH(){ var s = document.querySelector("#feed .post"); return (s && s.offsetHeight) || window.innerHeight || 1; }
+function setVisH(){ document.documentElement.style.setProperty("--vis-h", window.innerHeight+"px"); }
+setVisH();
+window.addEventListener("resize", setVisH);
+window.addEventListener("scroll", setVisH, {passive:true});
+if(window.visualViewport) window.visualViewport.addEventListener("resize", setVisH);
+if("scrollRestoration" in history) history.scrollRestoration = "manual";
+
 /* ---------- 匯入 ---------- */
 function goHome(firstIds){
   endView();
   homeOrder = C.homeStart(state, firstIds || [], FEED_BATCH, null, homeTags);
   view = "home";
   render();
-  document.getElementById("feed").scrollTop = 0;
+  homeTop = 0;
+  fSetTop(0);
 }
 function playPost(id){
   var p = findPost(id);
@@ -1451,13 +1474,19 @@ function switchView(next){
   else if(next==="home" && homeDirty){ homeDirty = false; renderHome(); }
   else reviveVisible();
 }
+var homeTop = 0;
 function applyView(){
+  var wasDoc = document.body.classList.contains("doc");
+  if(wasDoc && view!=="home") homeTop = fTop();
+  document.body.classList.toggle("doc", view==="home");
+  document.documentElement.classList.toggle("doc", view==="home");
   document.getElementById("view-home").hidden = view!=="home";
   document.getElementById("view-classify").hidden = view!=="classify";
   document.getElementById("tab-home").classList.toggle("on", view==="home");
   document.getElementById("tab-classify").classList.toggle("on", view==="classify");
   document.querySelector("nav.bottom").hidden = view==="home";
   if(view!=="home" && typeof hideUi==="function") hideUi();
+  if(!wasDoc && view==="home") fSetTop(homeTop);
 }
 function handleIntake(text, options){
   options = options || {};
@@ -1958,7 +1987,7 @@ function renderHome(){
         if(en.intersectionRatio >= 0.5) injectEmbed(en.target);
         else if(en.intersectionRatio < 0.25) unloadEmbed(en.target);
       });
-    }, {root:feed, threshold:[0,0.25,0.5]});
+    }, {root:null, threshold:[0,0.25,0.5]});
   }
   mountSections(feed, homeOrder);
   if(!embedObserver){
@@ -1967,18 +1996,17 @@ function renderHome(){
   }
 }
 /* 快滑到底時再接下一批推薦，主頁一直滑得下去 */
-document.getElementById("feed").addEventListener("scroll", function(){
-  var feed = this;
-  if(feed.scrollTop + feed.clientHeight*3 >= feed.scrollHeight) appendMore();
+window.addEventListener("scroll", function(){
+  if(view!=="home") return;
+  if(fTop() + fH()*3 >= document.documentElement.scrollHeight) appendMore();
 }, {passive:true});
 
 /* 看影片畫面平常只有影片；長按才叫出標籤列和按鈕，點影片或滑到下一支就收起來 */
 var uiShownTop = null, uiShownAt = 0;
 var armedOvDelete = null;
 function showUi(){
-  var feed = document.getElementById("feed");
   document.getElementById("view-home").classList.add("show-ui");
-  uiShownTop = feed.scrollTop;
+  uiShownTop = fTop();
   uiShownAt = Date.now();
 }
 function hideUi(){
@@ -1991,10 +2019,10 @@ function hideUi(){
   }
 }
 function uiShown(){ return document.getElementById("view-home").classList.contains("show-ui"); }
-document.getElementById("feed").addEventListener("scroll", function(){
-  if(uiShownTop===null) return;
+window.addEventListener("scroll", function(){
+  if(uiShownTop===null || view!=="home") return;
   var typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
-  if(!typing && Math.abs(this.scrollTop - uiShownTop) > 40) hideUi();
+  if(!typing && Math.abs(fTop() - uiShownTop) > 40) hideUi();
 }, {passive:true});
 document.getElementById("feed").addEventListener("click", function(e){
   if(!uiShown() || Date.now() - uiShownAt < 600) return;   // 長按放開時的那一下不算
@@ -2122,7 +2150,7 @@ window.addEventListener("pagehide", function(){ endView(); flushSave(); });
 
 function reviveVisible(){
   var feed = document.getElementById("feed");
-  var idx = Math.round(feed.scrollTop / Math.max(1, feed.clientHeight));
+  var idx = Math.round(fTop() / fH());
   var wraps = feed.querySelectorAll("[data-embed]");
   if(wraps[idx]) injectEmbed(wraps[idx]);
 }
@@ -2704,6 +2732,7 @@ function openCrop(sec, post){
   hideUi();
   var home = document.getElementById("view-home");
   home.classList.add("cropping");
+  document.documentElement.classList.add("lock");
   var draft = {crop:post.crop ? JSON.parse(JSON.stringify(post.crop)) : null, trim:post.trim ? JSON.parse(JSON.stringify(post.trim)) : null};
   var mode = "frame";
   var layer = document.createElement("div"); layer.className = "crop-layer";
@@ -2841,6 +2870,7 @@ function openCrop(sec, post){
     delete wrap.dataset.editing;
     wrap.classList.remove("framing");
     home.classList.remove("cropping");
+    document.documentElement.classList.remove("lock");
     updateRotate(wrap);
   }
   setMode("frame");
@@ -3023,17 +3053,17 @@ function skipBad(wrap, post){
   var id = post.id;
   homeOrder = homeOrder.filter(function(x){ return x!==id; });
   var feed = document.getElementById("feed");
-  var top = feed.scrollTop;
+  var top = fTop();
   Array.prototype.forEach.call(feed.querySelectorAll('.post[data-id="'+id+'"]'), function(sec){
     var w = sec.querySelector("[data-embed]");
     if(current && current.wrap===w) current = null;
     sec.remove();
   });
-  feed.scrollTop = top;
+  if(view==="home") fSetTop(top);
   if(view==="classify") renderClassifyList();
   if(!feed.querySelector(".post")){ if(view==="home") renderHome(); return; }
   if(feed.querySelectorAll(".post").length < 3) appendMore();
-  var h = feed.clientHeight || 1;
+  var h = fH();
   var secs = feed.querySelectorAll(".post [data-embed]");
   var next = secs[Math.min(secs.length-1, Math.round(top / h))];
   if(next && view==="home") injectEmbed(next);
