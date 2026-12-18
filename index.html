@@ -336,7 +336,8 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
 .skip-flash.show{animation:skipflash 1.2s ease-out}
 .skip-flash.hold{opacity:1;animation:none}
 body.sharp #view-home .native-video{filter:url(#sharpen)}
-#view-home.cropping .ov,#view-home.cropping .to-classify{opacity:0;pointer-events:none}
+#view-home .post.pin-ui .ov{opacity:1;pointer-events:auto}
+#view-home.cropping .ov,#view-home.cropping .to-classify,#view-home.cropping .post.pin-ui .ov{opacity:0;pointer-events:none}
 #view-home.cropping #feed{overflow:hidden}
 .crop-layer{position:absolute;inset:0;z-index:6;touch-action:none}
 #view-home .embed-wrap.framing{inset:calc(16px + env(safe-area-inset-top)) 22px var(--ed-h,190px) 22px}
@@ -408,7 +409,6 @@ body.sharp #view-home .native-video{filter:url(#sharpen)}
     <span class="num" id="pending-num">0</span>
     <span>支待分類<small>點此只看待分類清單</small></span>
   </button>
-  <div class="searchbar"><input id="search" type="search" placeholder="搜尋帳號、#分類、貼文編號" aria-label="搜尋"></div>
   <div class="filters" id="filters" aria-label="分類篩選"></div>
   <div class="classify-section">
     <h2 id="list-title">清單</h2>
@@ -1179,7 +1179,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.17 網頁版";
+  var APP_VERSION = "V3.18 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1470,6 +1470,7 @@ function handleIntake(text, options){
   var r = C.intakeText(state, text, Date.now());
   if(!r.found){ toast(options.emptyMessage || "沒有找到 X 貼文連結"); return null; }
   if(r.changed) save();
+  markFresh(r.queue);
   if(r.queue.length){
     goHome(r.queue);
     prefetchMedia(r.queue);   // 不跳提示：看影片畫面保持乾淨，直接播新的就是回饋
@@ -2050,9 +2051,25 @@ function bindOvActs(sec, post){
 var current = null;
 var MAX_DWELL = 600;
 function hasContent(wrap){ return !!wrap.querySelector("video.native-video, img.post-photo, iframe.embed-frame"); }
+/* 剛匯入、還沒分類的：第一次播時底部標籤列一直亮著，不用長按就能分類；滑到別支後恢復平常 */
+var freshIds = {};
+function markFresh(ids){ (ids||[]).forEach(function(id){ var p = findPost(id); if(p && !(p.tags && p.tags.length)) freshIds[id] = 1; }); }
+markFresh(BOOT.queue);
+function pinFresh(wrap){
+  var sec = wrap.closest ? wrap.closest(".post") : null;
+  if(sec && freshIds[wrap.getAttribute("data-embed")]) sec.classList.add("pin-ui");
+}
+function unpinFresh(wrap){
+  var sec = wrap && wrap.closest ? wrap.closest(".post") : null;
+  if(!sec || !sec.classList.contains("pin-ui")) return;
+  sec.classList.remove("pin-ui");
+  delete freshIds[wrap.getAttribute("data-embed")];
+}
 function beginView(wrap){
   if(current && current.wrap===wrap) return;
+  if(current) unpinFresh(current.wrap);
   endView();
+  pinFresh(wrap);
   current = {wrap:wrap, id:wrap.getAttribute("data-embed"), start:Date.now(),
     shownAt:hasContent(wrap)?Date.now():0, played:0, lastT:null, loops:0, sound:false, tag:false, open:false};
   var sec = wrap.closest ? wrap.closest(".post") : null;
@@ -3051,7 +3068,8 @@ function unloadEmbed(wrap){
 function unloadAllEmbeds(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-embed]"), unloadEmbed);
 }
-document.getElementById("search").addEventListener("input", function(){ query = this.value; renderClassifyList(); });
+var searchBox = document.getElementById("search");   // 搜尋框已拿掉；留著這段，之後要加回來不用改別處
+if(searchBox) searchBox.addEventListener("input", function(){ query = this.value; renderClassifyList(); });
 
 render();
 if(bootFolded!==null || bootSplit) save();
