@@ -1101,7 +1101,16 @@ function homeStart(state, firstIds, count, rng, onlyTags){
   state.posts.forEach(function(p){ all[p.id] = 1; });
   var first = [];
   (firstIds||[]).forEach(function(id){ if(all[id] && first.indexOf(id)===-1) first.push(id); });
-  return first.concat(feedBatch(state, first, count, rng, null, onlyTags).map(function(x){ return x.id; }));
+  // 還沒分類的全部排在最前面（新的先），讓你先分完；選了「只播某些分類」時照篩選
+  if(!(onlyTags||[]).filter(Boolean).length){
+    var now = Date.now();
+    state.posts.filter(function(p){ return !(p.tags && p.tags.length) && !p.archivedAt && isPlayable(p, now) && first.indexOf(p.id)===-1; })
+      .sort(function(a,b){ return (b.addedAt||0)-(a.addedAt||0); })
+      .forEach(function(p){ first.push(p.id); });
+  }
+  var rest = feedBatch(state, first, count, rng, null, onlyTags).map(function(x){ return x.id; })
+    .filter(function(id){ return first.indexOf(id)===-1; });
+  return first.concat(rest);
 }
 
 /* ---------- 封存：分數墊底的自動收起來，不在主頁出現；封存滿 6 個月刪除 ---------- */
@@ -1182,7 +1191,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.22 網頁版";
+  var APP_VERSION = "V3.23 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1474,7 +1483,6 @@ function handleIntake(text, options){
   var r = C.intakeText(state, text, Date.now());
   if(!r.found){ toast(options.emptyMessage || "沒有找到 X 貼文連結"); return null; }
   if(r.changed) save();
-  markFresh(r.queue);
   if(r.queue.length){
     goHome(r.queue);
     prefetchMedia(r.queue);   // 不跳提示：看影片畫面保持乾淨，直接播新的就是回饋
@@ -2060,19 +2068,16 @@ function bindOvActs(sec, post){
 var current = null;
 var MAX_DWELL = 600;
 function hasContent(wrap){ return !!wrap.querySelector("video.native-video, img.post-photo, iframe.embed-frame"); }
-/* 剛匯入、還沒分類的：第一次播時底部標籤列一直亮著，不用長按就能分類；滑到別支後恢復平常 */
-var freshIds = {};
-function markFresh(ids){ (ids||[]).forEach(function(id){ var p = findPost(id); if(p && !(p.tags && p.tags.length)) freshIds[id] = 1; }); }
-markFresh(BOOT.queue);
+/* 還沒分類的：播的時候底部標籤列一直亮著，不用長按就能分類；滑到別支後恢復平常 */
 function pinFresh(wrap){
   var sec = wrap.closest ? wrap.closest(".post") : null;
-  if(sec && freshIds[wrap.getAttribute("data-embed")]) sec.classList.add("pin-ui");
+  var post = findPost(wrap.getAttribute("data-embed"));
+  if(sec && post && !(post.tags && post.tags.length)) sec.classList.add("pin-ui");
 }
 function unpinFresh(wrap){
   var sec = wrap && wrap.closest ? wrap.closest(".post") : null;
   if(!sec || !sec.classList.contains("pin-ui")) return;
   sec.classList.remove("pin-ui");
-  delete freshIds[wrap.getAttribute("data-embed")];
 }
 function beginView(wrap){
   if(current && current.wrap===wrap) return;
