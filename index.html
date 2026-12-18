@@ -47,6 +47,16 @@ header{padding:calc(8px + env(safe-area-inset-top,0px)) 16px 6px;display:flex;al
 .filters{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:0 16px 10px;border-bottom:1px solid var(--line);scrollbar-width:none}
 .filters::-webkit-scrollbar{display:none}
 .filters .chip{flex:none}
+.folds{margin:4px 16px 12px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--panel)}
+.fold+.fold{border-top:1px solid var(--line)}
+.fold>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;font-size:18px;font-weight:800;cursor:pointer}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:-4px 2px 0 0;transition:transform .2s}
+.fold[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.fold .fold-val{flex:1;min-width:0;text-align:right;color:var(--muted);font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fold .classify-actions{padding:0 16px 14px}
+.fold .classify-section{padding:0 16px 8px}
+.fold .classify-section h2:first-child{margin-top:4px}
 .play-pick{padding:0 16px 12px}
 .play-pick .pick-label{font-size:16px;color:var(--muted);margin:0 0 8px}
 .play-pick .play-chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -365,32 +375,44 @@ body.sharp #view-home .native-video{filter:url(#sharpen)}
     <div class="counts" id="counts"></div>
   </header>
   <div id="notices"></div>
+  <div class="folds">
+    <details class="fold" id="fold-backup" name="fold">
+      <summary><span>備份與匯入</span><span class="fold-val">匯出、匯入、貼連結</span></summary>
+      <div class="classify-actions">
+        <button class="btn primary" id="btn-backup" type="button">備份匯出／匯入</button>
+        <button class="btn" id="btn-paste" type="button">貼連結匯入</button>
+        <button class="btn" id="btn-reread" type="button">再讀一次待處理檔</button>
+        <button class="btn" id="btn-clip" type="button" hidden>從剪貼簿貼上</button>
+        <button class="btn" id="btn-setup" type="button">設定說明</button>
+      </div>
+    </details>
+    <details class="fold" id="fold-play" name="fold" hidden>
+      <summary><span>主頁播的分類</span><span class="fold-val" id="play-pick-val">全部</span></summary>
+      <div class="play-pick" id="play-pick" hidden></div>
+    </details>
+    <details class="fold" id="fold-settings" name="fold">
+      <summary><span>設定</span><span class="fold-val">畫面、標籤管理、推薦</span></summary>
+      <div class="classify-section">
+        <h2>畫面</h2>
+        <div class="row"><button class="btn" id="btn-sharpen" type="button" role="switch" aria-checked="true">銳利化：開</button></div>
+        <p class="setup-note">播放時即時讓畫面看起來清楚一點，全部影片一起套用，不存任何檔案。iPhone 覺得卡就關掉。</p>
+        <h2>標籤管理</h2>
+        <div id="tag-mgmt"></div>
+        <h2>推薦</h2>
+        <p class="setup-note">主頁依你的觀看調整出現頻率：常快速滑掉的少出現，看完、重播、開聲音、加標籤、點開原貼文的常出現，同標籤、同作者的跟著變，另外留兩成隨機。分數和觀看紀錄存在手機的資料檔，會跟備份一起匯出。</p>
+        <div class="row"><button class="btn danger" id="btn-reset-rec" type="button">重置推薦</button></div>
+      </div>
+    </details>
+  </div>
   <button class="pending-summary" id="pending-summary" type="button">
     <span class="num" id="pending-num">0</span>
     <span>支待分類<small>點此只看待分類清單</small></span>
   </button>
   <div class="searchbar"><input id="search" type="search" placeholder="搜尋帳號、#分類、貼文編號" aria-label="搜尋"></div>
-  <div class="play-pick" id="play-pick" hidden></div>
   <div class="filters" id="filters" aria-label="分類篩選"></div>
   <div class="classify-section">
     <h2 id="list-title">清單</h2>
     <div id="classify-list"></div>
-    <h2>標籤管理</h2>
-    <div id="tag-mgmt"></div>
-    <h2>畫面</h2>
-    <div class="row"><button class="btn" id="btn-sharpen" type="button" role="switch" aria-checked="true">銳利化：開</button></div>
-    <p class="setup-note">播放時即時讓畫面看起來清楚一點，全部影片一起套用，不存任何檔案。iPhone 覺得卡就關掉。</p>
-    <h2>推薦</h2>
-    <p class="setup-note">主頁依你的觀看調整出現頻率：常快速滑掉的少出現，看完、重播、開聲音、加標籤、點開原貼文的常出現，同標籤、同作者的跟著變，另外留兩成隨機。分數和觀看紀錄存在手機的資料檔，會跟備份一起匯出。</p>
-    <div class="row"><button class="btn danger" id="btn-reset-rec" type="button">重置推薦</button></div>
-    <h2>匯入與備份</h2>
-  </div>
-  <div class="classify-actions">
-    <button class="btn" id="btn-reread" type="button">再讀一次待處理檔</button>
-    <button class="btn" id="btn-clip" type="button" hidden>從剪貼簿貼上</button>
-    <button class="btn" id="btn-paste" type="button">貼連結匯入</button>
-    <button class="btn" id="btn-backup" type="button">備份匯出／匯入</button>
-    <button class="btn" id="btn-setup" type="button">設定說明</button>
   </div>
 </section>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="sharpen" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" kernelMatrix="0 -0.5 0 -0.5 3 -0.5 0 -0.5 0" preserveAlpha="true"/></filter></svg>
@@ -1157,7 +1179,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.16 網頁版";
+  var APP_VERSION = "V3.17 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1572,6 +1594,13 @@ document.getElementById("btn-reread").addEventListener("click", function(){
   };
   send({type:"pending"});
 });
+/* 分類頁上方三個收合區：一次只開一個（新版 Safari 本身就會，舊版靠這段） */
+Array.prototype.forEach.call(document.querySelectorAll("details.fold"), function(d){
+  d.addEventListener("toggle", function(){
+    if(!d.open) return;
+    Array.prototype.forEach.call(document.querySelectorAll("details.fold"), function(o){ if(o!==d && o.open) o.open = false; });
+  });
+});
 /* 銳利化：預設開，全部影片一起；關掉才記下來 */
 function applySharpen(){
   var on = !state.noSharpen;
@@ -1706,8 +1735,11 @@ function renderPlayPick(){
   var wrap = document.getElementById("play-pick");
   if(!wrap) return;
   homeTags = homeTags.filter(function(t){ return state.tags.some(function(x){ return x.name===t; }); });
-  if(!state.tags.length){ wrap.hidden = true; return; }
+  var fold = document.getElementById("fold-play"), val = document.getElementById("play-pick-val");
+  if(val) val.textContent = homeTags.length ? homeTags.map(function(t){ return "#"+t; }).join("、") : "全部";
+  if(!state.tags.length){ wrap.hidden = true; if(fold) fold.hidden = true; return; }
   wrap.hidden = false;
+  if(fold) fold.hidden = false;
   var html = '<div class="pick-label">主頁播哪些分類（可複選）</div><div class="play-chips">'+
     '<button type="button" class="chip'+(homeTags.length?"":" on")+'" data-pick="">全部</button>';
   sortedTags().forEach(function(t){
