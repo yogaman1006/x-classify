@@ -319,6 +319,7 @@ nav.bottom button.on{background:var(--accent);border-color:var(--accent);color:#
   background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:22px;line-height:1}
 #view-home .ov,#view-home .to-classify{transition:opacity .25s}
 #view-home:not(.show-ui) .ov,#view-home:not(.show-ui) .to-classify{opacity:0;pointer-events:none}
+#view-home.bare .to-classify{opacity:1;pointer-events:auto;bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 .ov .ov-btn{min-height:44px;padding:6px 14px;border-radius:999px;font-size:16px;font-weight:800;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);color:#fff;flex:none}
 .ov .ov-btn.armed{background:var(--danger);border-color:var(--danger)}
 #view-home .embed-wrap,.native-video{touch-action:manipulation}
@@ -1172,7 +1173,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.18 網頁版";
+  var APP_VERSION = "V3.19 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1914,14 +1915,18 @@ function renderHome(){
   endView();
   loadedWraps = [];
   if(embedObserver){ embedObserver.disconnect(); embedObserver=null; }
+  var homeView = document.getElementById("view-home");
+  homeView.classList.add("bare");
   if(!state.posts.length){
     feed.innerHTML =
       '<div class="empty"><div class="big">𝕏</div>'+
       '<h1>分享存起來<br>點桌面圖示直接看</h1>'+
       '<ol class="flow two-steps"><li>在 X 按「<b>分享</b>」→ 捷徑「<b>X</b>」，看到通知後留在 X 繼續滑</li>'+
       '<li>點桌面「<b>X 分類</b>」，直接看影片，影片下方點標籤分類</li></ol>'+
-      (BOOT.pending==="no-bookmark" ? '<p>還沒設定讀取待處理檔的位置。</p><div class="row"><button class="btn primary" id="empty-setup" type="button">看設定說明</button></div>' : '')+
+      '<div class="row"><button class="btn primary" id="empty-import" type="button">匯入備份</button></div>'+
+      (BOOT.pending==="no-bookmark" ? '<p>還沒設定讀取待處理檔的位置。</p><div class="row"><button class="btn" id="empty-setup" type="button">看設定說明</button></div>' : '')+
       '</div>';
+    document.getElementById("empty-import").addEventListener("click", function(){ document.getElementById("import-file").click(); });
     var es = document.getElementById("empty-setup");
     if(es) es.addEventListener("click", function(){ document.getElementById("btn-setup").click(); });
     return;
@@ -1946,6 +1951,7 @@ function renderHome(){
     return;
   }
   feed.innerHTML = "";
+  homeView.classList.remove("bare");
   if("IntersectionObserver" in window){
     embedObserver = new IntersectionObserver(function(entries){
       entries.forEach(function(en){
