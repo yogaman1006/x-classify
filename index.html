@@ -792,7 +792,15 @@ function mergeBackup(state, data){
     if(existing){
       p.tags.forEach(function(t){ if(!hasTag(existing,t)) existing.tags.push(t); });
       if(!existing.author && p.author){ existing.author = p.author; existing.url = p.url; }
+      if(!existing.videoUrl && p.videoUrl && p.mediaQ) existing.mediaQ = p.mediaQ;
       ["videoUrl","posterUrl","photoUrl","duration"].forEach(function(k){ if(!existing[k] && p[k]) existing[k] = p[k]; });
+      // 旋轉、裁切、剪時間、多影片拆卡：這台還沒設的才用備份的；這台已經設過的不蓋掉
+      ["turn","crop","trim","clips"].forEach(function(k){ if(existing[k]===undefined && p[k]!==undefined) existing[k] = p[k]; });
+      if(p.noClip){
+        var nc = (existing.noClip||[]).slice();
+        p.noClip.forEach(function(x){ if(nc.indexOf(x)<0) nc.push(x); });
+        existing.noClip = nc.sort();
+      }
       // 觀看紀錄不相加（同一份備份匯兩次會重複算），取看過次數多的那份
       if(p.stats && (!existing.stats || p.stats.v > existing.stats.v)){
         existing.stats = p.stats;
@@ -811,6 +819,7 @@ function mergeBackup(state, data){
     if(tag) tag.lastUsed = Math.max(tag.lastUsed||0, t.lastUsed||0);
   });
   state.posts.forEach(function(p){ p.tags.forEach(function(t){ ensureTag(state,t); }); });
+  if(incoming.noSharpen) state.noSharpen = true;
   state.posts.sort(function(a,b){ return (b.addedAt||0)-(a.addedAt||0); });
   return {added:added, merged:merged};
 }
@@ -1173,7 +1182,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
 (function(){
   "use strict";
   var C = window.XCore;
-  var APP_VERSION = "V3.21 網頁版";
+  var APP_VERSION = "V3.22 網頁版";
   var KEY = "xclassify.data";
   var PREV_KEY = "xclassify.data.prev";
   var notices = [];
@@ -1269,6 +1278,7 @@ if(typeof module!=="undefined" && module.exports) module.exports = XCore;
   function exportBackup(st){
     var name = "x-影片分類備份-"+stamp(new Date())+".json";
     var doc = {app:"x-video-tags", version:3, exportedAt:new Date().toISOString(), posts:st.posts, tags:st.tags};
+    if(st.noSharpen) doc.noSharpen = true;
     C.normalizeState(doc);
     var json = JSON.stringify(doc, null, 2);
     var nav = window.navigator;
@@ -1689,7 +1699,7 @@ document.getElementById("btn-export").addEventListener("click", function(){
     else if(r && r.ok) toast("已存到 iCloud 雲碟 › Scriptable › "+r.folder+" › "+r.name, 6000);
     else toast("匯出失敗："+((r&&r.error)||"未知原因"), 5000);
   };
-  send({type:"export", state:{posts:state.posts, tags:state.tags}});
+  send({type:"export", state:{posts:state.posts, tags:state.tags, noSharpen:state.noSharpen||undefined}});
 });
 document.getElementById("btn-import").addEventListener("click", function(){ document.getElementById("import-file").click(); });
 function importBackupText(text){
@@ -1697,7 +1707,7 @@ function importBackupText(text){
   try{ data = JSON.parse(String(text)); }catch(e){ toast("匯入失敗：不是有效的備份檔"); return null; }
   var r;
   try{ r = C.mergeBackup(state, data); }catch(e){ toast("匯入失敗：不是有效的備份檔"); return null; }
-  save(); endView(); homeOrder = C.homeStart(state, [], FEED_BATCH, null, homeTags); render(); closeSheet("backup-scrim");
+  save(); endView(); applySharpen(); homeOrder = C.homeStart(state, [], FEED_BATCH, null, homeTags); render(); closeSheet("backup-scrim");
   toast("匯入完成：新增 "+r.added+" 支、合併 "+r.merged+" 支");
   return r;
 }
